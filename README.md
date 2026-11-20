@@ -78,14 +78,18 @@ If you got a bundle zip some other way, run `py scripts/setup/install_data.py pa
 
 ### 2. Run
 
+Open the Whatnot stream in Chrome, then:
+
 ```powershell
-py main.py
+py main.py --overlay-chrome
 ```
 
 On first launch:
 1. **CLIP ViT-H-14 weights (~4 GB)** and **EasyOCR models** download automatically (one time only).
 2. You're asked to **draw a rectangle** over the stream video. It's saved to `configs/roi.json` (re-draw with `--select-roi`).
-3. Open **http://127.0.0.1:8765** in a browser, or add it as an OBS *Browser Source*.
+3. When the scanner says *All systems ready*, **click on the stream in Chrome**. The transparent overlay attaches to that window and follows it (move, resize, fullscreen). It hides itself and pauses scanning when Chrome is minimized or the active tab isn't a Whatnot live stream.
+
+Other browsers: `--overlay-edge`, `--overlay-brave`, `--overlay-firefox`, `--overlay-opera`. Without a flag (`py main.py`) there's no native overlay. Open **http://127.0.0.1:8765** in a browser instead, or add it as an OBS *Browser Source*.
 
 Prices refresh automatically in the background whenever they are more than 24 h old.
 
