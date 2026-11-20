@@ -238,7 +238,8 @@ def main():
 
         for product in products:
             pid = product["productId"]
-            name = product.get("cleanName", product.get("name", ""))
+            # TCGCSV sometimes sends "cleanName": null, so .get() defaults don't apply
+            name = product.get("cleanName") or product.get("name") or ""
             img_url = product.get("imageUrl", "")
             tcg_url = product.get("url", "")
 
@@ -246,10 +247,10 @@ def main():
             card_number = ""
             for ext in product.get("extendedData", []):
                 if ext.get("name") == "Number":
-                    card_number = ext.get("value", "")
+                    card_number = ext.get("value") or ""
                     break
 
-            if _is_product(name, card_number):
+            if not name or _is_product(name, card_number):
                 continue
 
             # Create card ID
