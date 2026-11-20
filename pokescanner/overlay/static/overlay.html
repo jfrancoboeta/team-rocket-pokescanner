@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PokeScanner Overlay</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      overflow: hidden;
+      user-select: none;
+      -webkit-app-region: drag;
+    }
+
+    /* ── Loading pulse ── */
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.4; }
+    }
+    .loading { animation: pulse 1.2s ease-in-out infinite; }
+
+    /* ── Card slots ── */
+    .overlay-container {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      display: flex;
+      flex-direction: row;
+      gap: 10px;
+      align-items: flex-end;
+      background: rgba(12, 12, 24, 0.80);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      padding: 10px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.7);
+    }
+    .overlay-container:empty, .overlay-container.hidden { display: none; }
+
+    .card-match {
+      background: rgba(12, 12, 24, 0.93);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      overflow: hidden;
+      transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+                  transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      opacity: 0;
+      transform: translateY(20px) scale(0.95);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(0,0,0,0.3);
+      cursor: pointer;
+    }
+    .card-match.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    .card-match.dimmed { opacity: 0.3; }
+    .card-match:hover {
+      border-color: rgba(255, 215, 0, 0.5);
+      transform: translateY(0) scale(1.02);
+    }
+    .card-match.rank-0 { width: 200px; border-color: rgba(255, 215, 0, 0.4); }
+    .card-match.rank-1 { width: 160px; }
+    .card-match.rank-2 { width: 140px; }
+
+    .card-image-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 2.5 / 3.5;
+      overflow: hidden;
+      background: rgba(30, 30, 50, 0.8);
+    }
+    .card-image-wrapper img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .confidence-badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 10px;
+      font-size: 10px;
+      font-weight: 700;
+      color: white;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .confidence-high { background: rgba(34, 197, 94, 0.85); }
+    .confidence-med  { background: rgba(234, 179, 8, 0.85); }
+    .confidence-low  { background: rgba(239, 68, 68, 0.85); }
+
+    .card-info { padding: 8px 10px; }
+
+    .card-name-row { display: flex; align-items: center; gap: 4px; }
+    .card-name {
+      font-size: 12px; font-weight: 600; color: #f0f0f0;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3;
+    }
+    .card-set {
+      font-size: 10px; color: rgba(255,255,255,0.5); margin-top: 1px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .card-price { font-size: 16px; font-weight: 700; color: #4ade80; margin-top: 4px; letter-spacing: -0.5px; }
+    .card-price.loading { color: rgba(255,255,255,0.4); font-size: 14px; }
+    .card-match.rank-1 .card-price,
+    .card-match.rank-2 .card-price { font-size: 13px; }
+
+    .max-bid { font-size: 11px; font-weight: 600; color: #facc15; margin-left: 4px; }
+    .no-bid { display: inline-block; font-size: 9px; font-weight: 700; color: #fff;
+              background: #dc2626; padding: 1px 6px; border-radius: 4px;
+              margin-left: 6px; letter-spacing: 0.3px; }
+    .card-variant { font-size: 9px; color: rgba(255,255,255,0.4);
+                    text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+    .variant-list { margin-top: 4px; font-size: 10px; }
+    .variant-row { display: flex; justify-content: space-between; gap: 6px;
+                   padding: 1px 0; color: rgba(255,255,255,0.6); }
+    .variant-row .v-name { color: rgba(255,255,255,0.45); text-transform: capitalize; }
+    .variant-row .v-price { color: #4ade80; font-weight: 600; }
+    .variant-row .v-max { color: #facc15; font-size: 9px; }
+    .variant-row .v-nobid { color: #dc2626; font-size: 9px; font-weight: 700; }
+
+    /* ── Slab tag — lives at the TOP of the card like a real slab label ── */
+    .slab-tag-area { /* wrapper, no styles */ }
+
+    .slab-tag {
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      border-bottom: 1px solid rgba(212, 175, 55, 0.5);
+      /* square top corners (flush with card), rounded bottom */
+      border-radius: 0 0 6px 6px;
+      padding: 8px 10px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 2px 12px rgba(212, 175, 55, 0.15), inset 0 1px 0 rgba(255,255,255,0.05);
+    }
+    .slab-tag::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(212,175,55,0.4), transparent);
+    }
+    .slab-header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px;
+                   min-height: 36px; }
+    .slab-header > div { margin-left: auto; text-align: right; flex-shrink: 0; align-self: flex-start; }
+    .slab-logo { height: 36px; max-height: 36px; width: auto; max-width: 55%;
+                 object-fit: contain; flex-shrink: 0;
+                 filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5)); }
+    .pinned-inner .slab-logo { height: 40px; max-height: 40px; }
+    .slab-logo-unk {
+      display: inline-flex; align-items: center; justify-content: center;
+      height: 22px; min-width: 36px; padding: 0 4px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 4px;
+      font-size: 9px; font-weight: 800;
+      color: rgba(255,255,255,0.45); letter-spacing: 1px;
+    }
+    .slab-grade { font-size: 22px; font-weight: 800; color: #d4af37;
+                  text-shadow: 0 1px 3px rgba(0,0,0,0.5); letter-spacing: 0.5px; }
+    .slab-grade-name { font-size: 10px; color: rgba(212,175,55,0.7);
+                       font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+    .slab-price { font-size: 20px; font-weight: 800; color: #4ade80;
+                  text-shadow: 0 1px 4px rgba(74,222,128,0.3); margin-top: 2px; }
+    .slab-price.no-price { color: rgba(255,255,255,0.3); font-size: 12px; }
+    .slab-price.loading   { color: rgba(255,255,255,0.35); font-size: 14px;
+                             animation: pulse 1.2s ease-in-out infinite; }
+    .slab-price.err       { color: #ef4444; font-size: 14px; font-weight: 700; }
+    .slab-price.estimate  { color: #facc15; }
+    .est-badge { font-size: 10px; font-weight: 700; color: #1a1a1a;
+                 background: #facc15; border-radius: 3px; padding: 1px 4px;
+                 vertical-align: middle; letter-spacing: 0.5px; }
+    .slab-source { font-size: 8px; color: rgba(255,255,255,0.25); margin-top: 3px; }
+    .slab-pop { display: inline-block; font-size: 9px; font-weight: 700;
+                color: rgba(212,175,55,0.8); background: rgba(212,175,55,0.1);
+                border: 1px solid rgba(212,175,55,0.25); border-radius: 4px;
+                padding: 1px 6px; margin-top: 4px; }
+    .slab-other-grades { margin-top: 5px; padding-top: 5px;
+                         border-top: 1px solid rgba(212,175,55,0.15); }
+    .slab-grade-row { display: flex; justify-content: space-between; align-items: center;
+                      padding: 1px 0; font-size: 10px; }
+    .slab-grade-row .sg-label { color: rgba(255,255,255,0.4); }
+    .slab-grade-row .sg-price { color: rgba(74,222,128,0.7); font-weight: 600;
+                                 display: flex; align-items: center; gap: 4px; }
+    .slab-grade-row.sg-active .sg-label { color: #d4af37; font-weight: 700; }
+    .slab-grade-row.sg-active .sg-price { color: #4ade80; font-weight: 800; }
+    .sg-section { font-size: 8px; font-weight: 700; color: rgba(255,255,255,0.22);
+                  letter-spacing: 1.2px; text-transform: uppercase;
+                  margin: 5px 0 2px; padding-top: 4px;
+                  border-top: 1px solid rgba(255,255,255,0.07); }
+    .sg-section:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+    .sg-max-bid { font-size: 9px; font-weight: 600; color: #facc15; }
+    .sg-no-bid  { font-size: 9px; font-weight: 700; color: rgba(255,255,255,0.25); }
+
+    /* ── Overlay toggle button ── */
+    /* ── Bottom-left stack: toggle button above no-card message ── */
+    #bottomLeftStack {
+      position: fixed; bottom: 20px; left: 8px; z-index: 500;
+      display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+    }
+    #overlayToggle {
+      background: rgba(12,12,24,0.85);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 20px; padding: 5px 12px;
+      font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.65);
+      cursor: pointer; white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
+    }
+    #overlayToggle:hover { background: rgba(40,40,60,0.95); color: #fff; }
+    .overlay-manually-hidden #overlayToggle {
+      border-color: rgba(255,215,0,0.5); color: #facc15;
+    }
+    .overlay-manually-hidden .overlay-container,
+    .overlay-manually-hidden .pinned-card,
+    .overlay-manually-hidden .top-left-panel,
+    .overlay-manually-hidden .latency,
+    .overlay-manually-hidden .no-card { display: none !important; }
+
+    /* ── Status / utility ── */
+    .latency { position: fixed; bottom: 4px; right: 24px; font-size: 10px;
+               color: rgba(255,255,255,0.3); font-family: 'SF Mono','Consolas',monospace; }
+    .status-dot { position: fixed; top: 8px; right: 8px; width: 8px; height: 8px;
+                  border-radius: 50%; background: #ef4444; transition: background 0.3s; }
+    .status-dot.connected { background: #22c55e; }
+    .no-card {
+      background: rgba(15, 15, 25, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 12px; font-weight: 600;
+      color: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(16px);
+      letter-spacing: 0.2px;
+      white-space: normal;
+      word-break: break-word;
+      overflow: hidden;
+    }
+
+    /* ── Pinned cards ── */
+    .pinned-card {
+      position: fixed; top: 16px; right: 20px; z-index: 100;
+      display: flex; flex-direction: row-reverse; gap: 10px; align-items: flex-start;
+      background: rgba(12, 12, 24, 0.80);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      padding: 10px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.7);
+    }
+    .pinned-card:empty { display: none; }
+    .pinned-inner {
+      background: rgba(12, 12, 24, 0.93);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.75), 0 0 0 1px rgba(0,0,0,0.4);
+      animation: pinIn 0.3s ease-out;
+      cursor: pointer;
+      transition: transform 0.2s;
+      position: relative;
+    }
+    .pinned-inner:hover { transform: scale(1.03); }
+    .pinned-current  { width: 240px; border: 2px solid rgba(255,215,0,0.7); }
+    .pinned-previous { width: 170px; border: 1px solid rgba(255,255,255,0.15); opacity: 0.7; }
+    .pinned-inner .card-image-wrapper { width: 100%; aspect-ratio: 2.5 / 3.5; overflow: hidden; }
+    .pinned-inner img { width: 100%; height: 100%; object-fit: cover; }
+    .pinned-inner .card-info { padding: 10px 12px; }
+    .pinned-inner .card-name { font-size: 14px; font-weight: 700; color: #f0f0f0; }
+    .pinned-previous .card-name { font-size: 11px; }
+    .pinned-inner .card-set { font-size: 11px; color: rgba(255,255,255,0.5); margin-top: 2px; }
+    .pinned-inner .card-price { font-size: 18px; font-weight: 700; color: #4ade80; margin-top: 4px; }
+    .pinned-previous .card-price { font-size: 14px; }
+    .pinned-label { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; padding: 4px 12px 0; }
+    .pinned-label.current  { color: rgba(255,215,0,0.8); }
+    .pinned-label.previous { color: rgba(255,255,255,0.35); }
+
+    /* PC suggested raw price badge on pinned card */
+    .pc-raw-badge {
+      font-size: 10px; color: rgba(255,255,255,0.5);
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 4px; padding: 2px 6px; margin-top: 4px;
+      display: inline-block;
+    }
+    .pc-raw-badge span { color: #4ade80; font-weight: 600; }
+
+    /* PC variant drawer on hover */
+    .pc-drawer {
+      position: absolute;
+      bottom: 100%;
+      left: 0; right: 0;
+      background: rgba(10, 10, 18, 0.98);
+      border: 1px solid rgba(212,175,55,0.3);
+      border-radius: 10px 10px 0 0;
+      padding: 10px 12px;
+      display: none;
+      max-height: 240px;
+      overflow-y: auto;
+      z-index: 200;
+    }
+    .pinned-inner:hover .pc-drawer { display: block; }
+    .drawer-title { font-size: 9px; text-transform: uppercase; letter-spacing: 1px;
+                    color: rgba(212,175,55,0.7); margin-bottom: 6px; }
+    .drawer-row { display: flex; justify-content: space-between; gap: 8px;
+                  padding: 2px 0; font-size: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+    .drawer-row:last-child { border-bottom: none; }
+    .drawer-label { color: rgba(255,255,255,0.5); }
+    .drawer-price { color: #4ade80; font-weight: 600; }
+    .drawer-active .drawer-label { color: #d4af37; font-weight: 700; }
+    .drawer-active .drawer-price { color: #4ade80; font-weight: 800; }
+    .drawer-loading { color: rgba(255,255,255,0.3); font-size: 10px; font-style: italic;
+                      animation: pulse 1.2s ease-in-out infinite; }
+
+    @keyframes pinIn {
+      from { transform: scale(0.9); opacity: 0; }
+      to   { transform: scale(1);   opacity: 1; }
+    }
+
+    /* ── Top-left panel ── */
+    .top-left-panel {
+      position: fixed; top: 8px; left: 8px; z-index: 200;
+      background: rgba(12,12,24,0.93);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 10px; padding: 8px 12px;
+      overflow: hidden;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+    }
+    .history-btn {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: rgba(255,255,255,0.6); font-size: 11px;
+      padding: 4px 10px; border-radius: 6px; cursor: pointer; display: inline-block;
+    }
+    .history-btn:hover { border-color: rgba(255,215,0,0.5); color: #fff; }
+    .seller-display { font-size: 11px; color: #f0f0f0; margin-top: 8px; font-weight: 600;
+                      white-space: normal; word-break: break-word; }
+    .shipping-display { font-size: 10px; color: rgba(255,255,255,0.5); margin-top: 3px;
+                        white-space: normal; word-break: break-word; }
+
+    /* ── History panel ── */
+    .history-panel {
+      display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(10,10,15,0.97); z-index: 300; overflow-y: auto; padding: 16px;
+    }
+    .history-panel.open { display: block; }
+    .history-panel h3 { color: #facc15; font-size: 14px; margin-bottom: 12px; }
+    .history-close { position: fixed; top: 12px; right: 16px; color: #fff;
+                     font-size: 20px; cursor: pointer; z-index: 301; }
+    .history-item {
+      display: flex; gap: 8px; align-items: center; padding: 8px 10px;
+      border-bottom: 1px solid rgba(255,255,255,0.08); cursor: pointer;
+    }
+    .history-item:hover { background: rgba(255,255,255,0.05); }
+    .history-item img { width: 45px; height: 63px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
+    .history-item .hi-info { flex: 1; min-width: 0; }
+    .history-item .hi-name  { font-size: 12px; font-weight: 600; color: #f0f0f0;
+                              white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .history-item .hi-set   { font-size: 10px; color: rgba(255,255,255,0.4); }
+    .history-item .hi-price { font-size: 13px; font-weight: 700; color: #4ade80; }
+    .history-item .hi-slab  { font-size: 10px; color: rgba(74,222,128,0.75); margin-top: 1px; }
+    .hi-is-pinned { border-left: 2px solid rgba(212,175,55,0.45); }
+    .hi-badge { display: inline-block; font-size: 8px; font-weight: 700; padding: 1px 5px;
+                border-radius: 3px; vertical-align: middle; letter-spacing: 0.4px; margin-left: 4px; }
+    .hi-badge-live { background: rgba(212,175,55,0.2); color: #d4af37; border: 1px solid rgba(212,175,55,0.35); }
+    .hi-badge-prev { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.4);
+                     border: 1px solid rgba(255,255,255,0.15); }
+    .hi-remove {
+      flex-shrink: 0; width: 20px; height: 20px; display: flex; align-items: center;
+      justify-content: center; border-radius: 50%; border: 1px solid rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.35); font-size: 13px; cursor: pointer; background: transparent;
+      transition: all 0.15s; align-self: center;
+    }
+    .hi-remove:hover { background: rgba(220,38,38,0.8); border-color: #ef4444; color: #fff; }
+    .hi-spacer { width: 20px; flex-shrink: 0; }
+    /* X button on pinned cards */
+    .pinned-close {
+      display: none; position: absolute; top: 6px; right: 6px; z-index: 10;
+      width: 22px; height: 22px; align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.75); border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 50%; color: #fff; font-size: 15px; cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .pinned-inner:hover .pinned-close { display: flex; }
+    .pinned-close:hover { background: rgba(220,38,38,0.85); border-color: #ef4444; }
+  </style>
+</head>
+<body>
+  <div class="status-dot" id="statusDot"></div>
+  <div class="pinned-card" id="pinnedCard"></div>
+  <div class="overlay-container hidden" id="overlayContainer">
+    <div class="card-match rank-0" id="card-0" onclick="pinCard(0)"></div>
+    <div class="card-match rank-1" id="card-1" onclick="pinCard(1)"></div>
+    <div class="card-match rank-2" id="card-2" onclick="pinCard(2)"></div>
+  </div>
+  <div class="latency" id="latency"></div>
+  <div id="bottomLeftStack">
+    <div id="overlayToggle" onclick="toggleOverlay()">Hide overlay</div>
+    <div class="no-card" id="noCard">Waiting for card...</div>
+  </div>
+  <div class="top-left-panel">
+    <div class="history-btn" onclick="toggleHistory()">History</div>
+    <div class="seller-display" id="sellerDisplay">Seller: --</div>
+    <div class="shipping-display" id="shippingDisplay">Shipping: $1.00</div>
+  </div>
+  <div class="history-panel" id="historyPanel">
+    <span class="history-close" onclick="toggleHistory()">X</span>
+    <h3>Pin History</h3>
+    <div id="historyList"></div>
+  </div>
+
+  <script>
+    const WS_URL = `ws://${window.location.hostname || '127.0.0.1'}:${window.location.port || 8765}/ws`;
+    const statusDot  = document.getElementById('statusDot');
+    const latencyEl  = document.getElementById('latency');
+    const noCardEl   = document.getElementById('noCard');
+    const pinnedEl   = document.getElementById('pinnedCard');
+
+    let ws = null;
+    let pinnedCard     = null;
+    let previousPinned = null;
+    let pinHistory     = [];
+    let lastMatches    = [{}, {}, {}];  // stable slot data
+    let scanGeneration = 0;             // incremented on every full update
+    let currentShippingCost = 1.00;    // kept in sync with every push_update
+    const SLAB_BID_MARGIN   = 0.82;    // mirrors MAX_BID_MARGIN in Python
+
+    // ── WebSocket ──────────────────────────────────────────────────────────────
+
+    function connect() {
+      ws = new WebSocket(WS_URL);
+
+      ws.onopen = () => {
+        statusDot.classList.add('connected');
+        setInterval(() => { if (ws.readyState === WebSocket.OPEN) ws.send('ping'); }, 30000);
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === 'overlay_visibility') {
+            document.body.style.visibility = data.visible ? '' : 'hidden';
+          } else if (data.type === 'patch') {
+            applyPatch(data);
+          } else if (data.type === 'stream_info') {
+            if (data.shipping_cost !== undefined) {
+              currentShippingCost = data.shipping_cost;
+              const shipEl = document.getElementById('shippingDisplay');
+              shipEl.textContent = data.shipping_cost === 0
+                ? 'Shipping: FREE'
+                : 'Shipping: $' + data.shipping_cost.toFixed(2);
+            }
+            if (data.seller_name) {
+              document.getElementById('sellerDisplay').textContent = 'Seller: ' + data.seller_name;
+            }
+          } else {
+            renderFull(data);
+          }
+        } catch (e) { console.error('[PokeScanner] Parse error:', e); }
+      };
+
+      ws.onclose = () => {
+        statusDot.classList.remove('connected');
+        setTimeout(connect, 2000);
+      };
+      ws.onerror = () => ws.close();
+    }
+
+    // ── Full update ────────────────────────────────────────────────────────────
+
+    function renderFull(data) {
+      scanGeneration++;   // any new scan freezes in-flight patches for pinned cards
+      const { matches, pipeline_ms, status, shipping_cost, seller_name } = data;
+
+      if (shipping_cost !== undefined) {
+        currentShippingCost = shipping_cost;
+        const shipEl = document.getElementById('shippingDisplay');
+        shipEl.textContent = shipping_cost === 0
+          ? 'Shipping: FREE'
+          : 'Shipping: $' + shipping_cost.toFixed(2);
+      }
+      if (seller_name) {
+        document.getElementById('sellerDisplay').textContent = 'Seller: ' + seller_name;
+      }
+
+      if (status === 'no_card' || status === 'card_back') {
+        noCardEl.style.display = 'block';
+        noCardEl.textContent = status === 'card_back' ? 'Card back showing' : 'No card on display';
+        latencyEl.textContent = '';
+        for (let i = 0; i < 3; i++) document.getElementById(`card-${i}`).classList.add('dimmed');
+        return;
+      }
+
+      if (status === 'inconclusive') {
+        noCardEl.style.display = 'block';
+        noCardEl.textContent = 'Inconclusive scan — retrying...';
+        // Don't hide cards or change latency — just show message briefly, keep scanning
+        return;
+      }
+
+      if (!matches || matches.length === 0) {
+        noCardEl.style.display = 'block';
+        noCardEl.textContent = 'Waiting for card...';
+        hideAllSlots();
+        return;
+      }
+
+      noCardEl.style.display = 'none';
+      document.getElementById('overlayContainer').classList.remove('hidden');
+      latencyEl.textContent = `${pipeline_ms.toFixed(1)}ms`;
+
+      // Fill all 3 stable slots
+      for (let i = 0; i < 3; i++) document.getElementById(`card-${i}`).classList.remove('dimmed');
+      for (let i = 0; i < 3; i++) {
+        const slotEl = document.getElementById(`card-${i}`);
+        const card = matches[i] || null;
+        lastMatches[i] = card || {};
+        if (!card) {
+          slotEl.classList.remove('visible');
+          slotEl.innerHTML = '';
+          continue;
+        }
+        slotEl.innerHTML = buildCardInner(card, i);
+        slotEl.classList.remove('visible');
+        setTimeout(() => slotEl.classList.add('visible'), i * 80);
+      }
+      updateConstraints();
+    }
+
+    function hideAllSlots() {
+      for (let i = 0; i < 3; i++) {
+        const el = document.getElementById(`card-${i}`);
+        el.classList.remove('visible');
+        el.innerHTML = '';
+        lastMatches[i] = {};
+      }
+      document.getElementById('overlayContainer').classList.add('hidden');
+    }
+
+    // ── Incremental patch ──────────────────────────────────────────────────────
+
+    function applyPatch(patch) {
+      const { slot, field, value } = patch;
+      if (slot === undefined || slot > 2) return;
+
+      const slotEl = document.getElementById(`card-${slot}`);
+      if (!slotEl || !slotEl.innerHTML) return;
+
+      if (!lastMatches[slot]) lastMatches[slot] = {};
+
+      if (field === 'market_price') {
+        lastMatches[slot].market_price = value;
+        const priceEl = slotEl.querySelector('.price-val');
+        if (priceEl) {
+          priceEl.textContent = value;
+          priceEl.classList.remove('loading');
+          const priceDiv = priceEl.closest('.card-price');
+          if (priceDiv) priceDiv.classList.remove('loading');
+        }
+        const bidArea = slotEl.querySelector('.bid-area');
+        if (bidArea) bidArea.innerHTML = maxBidHtml(null);
+        return;
+      }
+
+      if (field === 'slab_info') {
+        // Update the live slot in-place
+        lastMatches[slot].slab_info = value;
+        const area = slotEl.querySelector('.slab-tag-area');
+        if (area) area.innerHTML = slabHtml(value, slot > 0);
+
+        // Update pinned cards in-place — NO renderPinned (avoids animation + DOM recreation).
+        // Generation gate: if a new scan fired since this card was pinned, ignore all patches.
+        // Also frozen once price is set.
+        [
+          { ref: pinnedCard,     css: 'pinned-current',  compact: false },
+          { ref: previousPinned, css: 'pinned-previous', compact: true  },
+        ].forEach(({ ref, css, compact }) => {
+          if (!ref) return;
+          if (ref._gen !== scanGeneration) return;          // newer scan → frozen
+          if (ref.slab_info && ref.slab_info.price != null) return; // prices in → frozen
+          ref.slab_info = value;
+          const pa = document.querySelector(`#pinnedCard .${css} .slab-tag-area`);
+          if (pa) pa.innerHTML = slabHtml(value, compact);
+        });
+        return;
+      }
+    }
+
+    // ── Card HTML builder ──────────────────────────────────────────────────────
+
+    function buildCardInner(card, rank) {
+      const confPct   = (card.confidence * 100).toFixed(1);
+      const confClass = card.confidence > 0.92 ? 'high'
+                      : card.confidence > 0.80 ? 'med' : 'low';
+      const price     = card.market_price;
+      const isLoading = (price === '-' || price === null);
+      const priceDisp = isLoading ? '-' : (price || 'N/A');
+      const maxBid    = card.max_bid || '';
+      const variant   = card.variant && card.variant !== 'normal'
+        ? card.variant.replace(/([A-Z])/g, ' $1').trim() : '';
+      const imgSrc    = card.image_url || '';
+
+      return `
+        <div class="slab-tag-area">${slabHtml(card.slab_info, rank > 0)}</div>
+        <div class="card-image-wrapper">
+          ${imgSrc ? `<img src="${imgSrc}" alt="${esc(card.name)}" loading="eager"
+               onerror="this.style.display='none'">` : ''}
+        </div>
+        <div class="card-info">
+          <div class="card-name-row">
+            <div class="card-name">${esc(card.name)}</div>
+            <span class="confidence-badge confidence-${confClass}">${confPct}%</span>
+          </div>
+          <div class="card-set">${esc(card.set_name)}</div>
+          <div class="card-price${isLoading ? ' loading' : ''}">
+            <span class="price-val${isLoading ? ' loading' : ''}">${esc(priceDisp)}</span>
+            <span class="bid-area">${cardMaxBidHtml(card)}</span>
+          </div>
+          ${variant ? `<div class="card-variant">${esc(variant)}</div>` : ''}
+          ${variantHtml(card.variants)}
+        </div>
+      `;
+    }
+
+    // ── Slab HTML ──────────────────────────────────────────────────────────────
+
+    // compact=true → slots 1/2 (not pinned): show only the detected grade row,
+    //               plus company-10 if grade is 10. No pop count.
+    function slabHtml(slab, compact = false) {
+      if (!slab) return '';
+
+      const company   = slab.company || '';
+      const grade     = slab.grade;
+      const gradeName = slab.grade_name || '';
+      const price     = slab.price;
+      const isEst     = slab.is_estimate || false;
+      const allPrices = slab.all_prices  || {};
+      const url       = slab.url         || '';
+      const popCount  = slab.pop_count;
+
+      const gradeLoading = (grade === null || grade === undefined);
+      const gradeDisp    = gradeLoading ? '-'
+                         : (grade === '10B' || grade === '10P' ? '10' : grade);
+      const gradeClass   = gradeLoading ? ' loading' : '';
+
+      const gradeNum       = gradeLoading ? null : grade.replace('B','').replace('P','');
+      const gradedVariants = slab.graded_variants || [];
+
+      // Canonical brand+grade label for this detection (used for highlighting + lookup)
+      let brandLabel = '';
+      if (!gradeLoading && company && company !== '?') {
+        if (company === 'BGS' && grade === '10B')      brandLabel = 'BGS 10 Black';
+        else if (company === 'CGC' && grade === '10P') brandLabel = 'CGC 10 Pristine';
+        else                                            brandLabel = company + ' ' + gradeNum;
+      }
+      const genericLabel = gradeNum ? 'Grade ' + gradeNum : '';
+
+      // Price display
+      let priceHtml;
+      if (price === null || price === undefined) {
+        priceHtml = `<div class="slab-price loading">-</div>`;
+      } else if (price === 'N/A') {
+        priceHtml = `<div class="slab-price no-price">N/A</div>`;
+      } else if (price === 'ERR') {
+        priceHtml = `<div class="slab-price err">Err</div>`;
+      } else if (!price) {
+        priceHtml = `<div class="slab-price no-price">Price unavailable</div>`;
+      } else {
+        const estBadge = isEst ? ' <span class="est-badge">EST</span>' : '';
+        priceHtml = `<div class="slab-price${isEst ? ' estimate' : ''}">${esc(price)}${estBadge}</div>`;
+      }
+
+      // Helper: extract display string + numeric price from all_prices entry
+      function priceEntry(lbl) {
+        const e = allPrices[lbl];
+        if (!e) return null;
+        if (typeof e === 'object') return e;          // new {display, price} format
+        return { display: e, price: 0 };              // legacy string fallback
+      }
+
+      // ── Price table: GRADED section + RAW VARIANTS section ──
+      let otherHtml = '';
+      if (!compact) {
+        // ── GRADED section ──
+        const genEntry   = priceEntry(genericLabel);
+        const brandEntry = priceEntry(brandLabel);
+        if (genEntry || brandEntry) {
+          otherHtml += `<div class="sg-section">Graded</div>`;
+          if (genEntry) {
+            otherHtml += `<div class="slab-grade-row sg-active">
+              <span class="sg-label">${esc(genericLabel)}</span>
+              <span class="sg-price">${esc(genEntry.display)}${slabMaxBid(genEntry.price)}</span>
+            </div>`;
+          }
+          if (brandEntry) {
+            otherHtml += `<div class="slab-grade-row sg-active">
+              <span class="sg-label">${esc(brandLabel)}</span>
+              <span class="sg-price">${esc(brandEntry.display)}${slabMaxBid(brandEntry.price)}</span>
+            </div>`;
+          }
+        }
+        // ── VARIANTS section (PriceCharting graded variant prices) ──
+        const shownVariants = gradedVariants.filter(v => v.price);
+        if (shownVariants.length > 0) {
+          otherHtml += `<div class="sg-section">Variants</div>`;
+          for (const v of shownVariants) {
+            otherHtml += `<div class="slab-grade-row">
+              <span class="sg-label">${esc(v.name)}</span>
+              <span class="sg-price">${esc(v.price)}${slabMaxBid(v.price_val)}</span>
+            </div>`;
+          }
+        }
+      } else {
+        // Compact (slots 1/2): brand-specific grade only, no section headers
+        const lbl   = brandLabel || genericLabel;
+        const entry = priceEntry(lbl);
+        if (entry) {
+          otherHtml += `<div class="slab-grade-row sg-active">
+            <span class="sg-label">${esc(lbl)}</span>
+            <span class="sg-price">${esc(entry.display)}${slabMaxBid(entry.price)}</span>
+          </div>`;
+        }
+      }
+
+      const showPop = !compact && popCount !== null && popCount !== undefined;
+      const popHtml = showPop
+        ? `<div class="slab-pop">Pop ${popCount.toLocaleString()} ${esc(company)} ${esc(gradeDisp)}</div>`
+        : '';
+
+      const clickAttr = url ? `onclick="event.stopPropagation();window.open('${url}','_blank')"
+        style="cursor:pointer"` : '';
+
+      return `
+        <div class="slab-tag" ${clickAttr}>
+          <div class="slab-header">
+            <img src="/slab-logo/${esc(company === '?' ? 'UNKNOWN' : company)}"
+                 class="slab-logo" alt="${esc(company)}"
+                 onerror="this.style.display='none'">
+            <div>
+              <div class="slab-grade${gradeClass}">${esc(gradeDisp)}</div>
+              <div class="slab-grade-name">${esc(gradeName)}</div>
+            </div>
+          </div>
+          ${priceHtml}
+          ${popHtml}
+          ${otherHtml ? '<div class="slab-other-grades">' + otherHtml + '</div>' : ''}
+          <div class="slab-source">via PriceCharting</div>
+        </div>
+      `;
+    }
+
+    // ── Pin card ───────────────────────────────────────────────────────────────
+
+    function pinCard(slot) {
+      const card = lastMatches[slot];
+      if (!card || !card.name) return;
+      if (pinnedCard?.card_id === card.card_id || previousPinned?.card_id === card.card_id) return;
+
+      // Remove new card from history if it was there (it's being promoted)
+      pinHistory = pinHistory.filter(c => c.card_id !== card.card_id);
+
+      if (pinnedCard) {
+        pinHistory = pinHistory.filter(c => c.card_id !== pinnedCard.card_id);
+        pinHistory.unshift({ ...pinnedCard, pinnedAt: new Date().toLocaleTimeString() });
+      }
+      previousPinned = pinnedCard;
+      pinnedCard = { ...card, _slot: slot, _pcData: null, _gen: scanGeneration };
+      renderPinned();
+
+      // Fetch PC data for the pinned card (for variant drawer)
+      fetchPinData(pinnedCard);
+    }
+
+    async function fetchPinData(cardRef) {
+      const pid = cardRef.tcgplayer_pid;
+      if (!pid) return;
+
+      const slab = cardRef.slab_info;
+      const params = slab
+        ? `?grade=${encodeURIComponent(slab.grade)}&company=${encodeURIComponent(slab.company)}`
+        : '';
+
+      try {
+        const res = await fetch(`/pin-data/${encodeURIComponent(pid)}${params}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.error) return;
+
+        cardRef._pcData = data;
+        // If pinned card is still this one, re-render
+        if (pinnedCard && pinnedCard.card_id === cardRef.card_id) {
+          renderPinned();
+        }
+      } catch (e) { /* network error, silently ignore */ }
+    }
+
+    function renderPinned() {
+      let html = '';
+      if (pinnedCard) html += buildPinnedInner(pinnedCard, 'pinned-current', 'Currently Pinned');
+      if (previousPinned && previousPinned.card_id !== pinnedCard?.card_id) {
+        html += buildPinnedInner(previousPinned, 'pinned-previous', 'Previously Pinned');
+      }
+      pinnedEl.innerHTML = html;
+      updateConstraints();
+    }
+
+    function buildPinnedInner(card, cssClass, label) {
+      const isCurrent = cssClass === 'pinned-current';
+      const imgSrc    = card.image_url || '';
+      const price     = card.market_price;
+      const isLoading = (price === '-' || price === null);
+      const priceDisp = isLoading ? '-' : (price || 'N/A');
+      const confPct   = (card.confidence * 100).toFixed(1);
+      const maxBid    = card.max_bid || '';
+      const url       = tcgPlayerUrl(card);
+      const pcData    = card._pcData;
+
+      // PC raw suggested price badge (for raw cards without a slab)
+      let pcBadge = '';
+      if (isCurrent && !card.slab_info && pcData) {
+        if (pcData.type === 'raw_only' && pcData.ungraded) {
+          const rawPrice = pcData.ungraded.display || `$${pcData.ungraded.price?.toFixed(2) || '?'}`;
+          pcBadge = `<div class="pc-raw-badge">PC: <span>${esc(rawPrice)}</span></div>`;
+        }
+      }
+
+      // Variant drawer (shown on hover) — graded prices from PC
+      let drawerHtml = '';
+      if (isCurrent) {
+        drawerHtml = `<div class="pc-drawer">`;
+        if (!pcData) {
+          drawerHtml += `<div class="drawer-loading">Loading PC data...</div>`;
+        } else if (pcData.error) {
+          drawerHtml += `<div class="drawer-loading">No PC data available</div>`;
+        } else {
+          drawerHtml += `<div class="drawer-title">PriceCharting</div>`;
+          // Active labels for highlighting
+          const slab = card.slab_info;
+          let drawerBrandLabel = '', drawerGenericLabel = '';
+          if (slab && slab.grade && slab.grade !== '?') {
+            const co = slab.company, g = slab.grade;
+            const gn = g.replace('B','').replace('P','');
+            drawerGenericLabel = 'Grade ' + gn;
+            if (co && co !== '?') {
+              if (co === 'BGS' && g === '10B')      drawerBrandLabel = 'BGS 10 Black';
+              else if (co === 'CGC' && g === '10P') drawerBrandLabel = 'CGC 10 Pristine';
+              else                                   drawerBrandLabel = co + ' ' + gn;
+            }
+          }
+
+          const drawerKeyGrades = ['PSA 10','CGC 10','BGS 10','SGC 10','BGS 10 Black',
+                                   'CGC 10 Pristine','Grade 9.5','Grade 9','Grade 8','Ungraded'];
+          const prices = pcData.prices || {};
+          let shown = 0;
+          for (const lbl of drawerKeyGrades) {
+            if (!prices[lbl]) continue;
+            const pStr = prices[lbl].display || '-';
+            const active = lbl === drawerBrandLabel || lbl === drawerGenericLabel;
+            drawerHtml += `<div class="drawer-row ${active ? 'drawer-active' : ''}">
+              <span class="drawer-label">${esc(lbl)}</span>
+              <span class="drawer-price">${esc(pStr)}</span>
+            </div>`;
+            shown++;
+          }
+          if (shown === 0) drawerHtml += `<div class="drawer-loading">No prices found</div>`;
+
+          // Ungraded / raw price
+          if (pcData.type === 'raw_only' && pcData.ungraded) {
+            const rawStr = pcData.ungraded.display || `$${pcData.ungraded.price?.toFixed(2)}`;
+            drawerHtml += `<div class="drawer-row drawer-active">
+              <span class="drawer-label">Ungraded (PC)</span>
+              <span class="drawer-price">${esc(rawStr)}</span>
+            </div>`;
+          }
+        }
+        drawerHtml += `</div>`;
+      }
+
+      return `
+        <div class="pinned-inner ${cssClass}" onclick="window.open('${url}','_blank')">
+          <button class="pinned-close" onclick="event.stopPropagation();unpinCard(${isCurrent})" title="Unpin">X</button>
+          ${drawerHtml}
+          <div class="slab-tag-area">${slabHtml(card.slab_info, !isCurrent)}</div>
+          <div class="pinned-label ${isCurrent ? 'current' : 'previous'}">${label}</div>
+          <div class="card-image-wrapper">
+            ${imgSrc ? `<img src="${imgSrc}" alt="${esc(card.name)}" loading="eager"
+                 onerror="this.style.display='none'">` : ''}
+          </div>
+          <div class="card-info">
+            <div class="card-name">${esc(card.name)} | ${confPct}%</div>
+            <div class="card-set">${esc(card.set_name)}</div>
+            <div class="card-price${isLoading ? ' loading' : ''}">${esc(priceDisp)}${cardMaxBidHtml(card)}</div>
+            ${pcBadge}
+            ${variantHtml(card.variants)}
+          </div>
+        </div>
+      `;
+    }
+
+    // ── Helpers ────────────────────────────────────────────────────────────────
+
+    function esc(text) {
+      if (!text) return '';
+      const d = document.createElement('div');
+      d.textContent = text;
+      return d.innerHTML;
+    }
+
+    // Max bid for a slab grade row (uses numeric price from all_prices object)
+    function slabMaxBid(price) {
+      if (!price || price <= 0) return '';
+      const m = (price - currentShippingCost) * SLAB_BID_MARGIN;
+      if (m < 1.00) return `<span class="sg-no-bid">NO BID</span>`;
+      return `<span class="sg-max-bid">max: $${m.toFixed(2)}</span>`;
+    }
+
+    // Card-level NO BID / max bid: prefers slab price_val when grade is confirmed
+    function cardMaxBidHtml(card) {
+      const slab = card.slab_info;
+      if (slab && slab.price_val != null) {
+        const m = (slab.price_val - currentShippingCost) * SLAB_BID_MARGIN;
+        if (m < 1.00) return ' <span class="no-bid">NO BID</span>';
+        return ` <span class="max-bid">max: $${m.toFixed(2)}</span>`;
+      }
+      return maxBidHtml(card.max_bid);
+    }
+
+    function maxBidHtml(maxBid) {
+      if (!maxBid) return ' <span class="no-bid">NO BID</span>';
+      const val = parseFloat(maxBid.replace('$', ''));
+      if (isNaN(val) || val < 1.00) return ' <span class="no-bid">NO BID</span>';
+      return ` <span class="max-bid">max: ${esc(maxBid)}</span>`;
+    }
+
+    function variantHtml(variants) {
+      if (!variants || variants.length <= 1) return '';
+      return '<div class="variant-list">' + variants.map(v => {
+        const name = (v.name || 'normal').replace(/([A-Z])/g, ' $1').trim();
+        const bidH = v.max_bid
+          ? `<span class="v-max">max: ${esc(v.max_bid)}</span>`
+          : '<span class="v-nobid">NO BID</span>';
+        return `<div class="variant-row">
+          <span class="v-name">${esc(name)}</span>
+          <span class="v-price">${esc(v.price)}</span>
+          ${bidH}
+        </div>`;
+      }).join('') + '</div>';
+    }
+
+    function tcgPlayerUrl(card) {
+      if (card.tcgplayer_url) return card.tcgplayer_url;
+      const num = card.card_id ? card.card_id.split('-').pop() : '';
+      const q   = encodeURIComponent(`${card.name} ${card.set_name} ${num}`);
+      return `https://www.tcgplayer.com/search/pokemon/product?q=${q}&view=grid`;
+    }
+
+    // ── Unpin / remove ────────────────────────────────────────────────────────
+
+    function unpinCard(isPrimary) {
+      if (isPrimary) {
+        pinnedCard    = previousPinned || null;
+        previousPinned = null;
+      } else {
+        previousPinned = null;
+      }
+      renderPinned();
+      renderHistory();
+    }
+
+    function removeFromHistory(cardId) {
+      pinHistory = pinHistory.filter(c => c.card_id !== cardId);
+      renderHistory();
+    }
+
+    function repinFromHistory(cardId) {
+      if (pinnedCard?.card_id === cardId) { toggleHistory(); return; }
+
+      if (previousPinned?.card_id === cardId) {
+        // Swap secondary → primary, primary → secondary
+        const tmp  = pinnedCard;
+        pinnedCard = { ...previousPinned, _gen: scanGeneration };
+        previousPinned = tmp || null;
+        renderPinned(); renderHistory(); toggleHistory();
+        return;
+      }
+
+      const idx = pinHistory.findIndex(c => c.card_id === cardId);
+      if (idx < 0) return;
+      const card = pinHistory.splice(idx, 1)[0];
+
+      // Old previousPinned → history (deduped)
+      if (previousPinned) {
+        pinHistory = pinHistory.filter(c => c.card_id !== previousPinned.card_id);
+        pinHistory.unshift({ ...previousPinned });
+      }
+      // Old pinnedCard → new previousPinned; selected card → new pinnedCard
+      previousPinned = pinnedCard ? { ...pinnedCard } : null;
+      pinnedCard     = { ...card, _gen: scanGeneration };
+      renderPinned(); renderHistory(); toggleHistory();
+    }
+
+    // ── History ────────────────────────────────────────────────────────────────
+
+    function toggleHistory() {
+      const panel = document.getElementById('historyPanel');
+      panel.classList.toggle('open');
+      if (panel.classList.contains('open')) renderHistory();
+    }
+
+    function historyRowHtml(card) {
+      const isPinned = card._status === 'pinned';
+      const isPrev   = card._status === 'prev';
+      const isHist   = card._status === 'hist';
+      const url      = tcgPlayerUrl(card);
+
+      const badge = isPinned ? '<span class="hi-badge hi-badge-live">PINNED</span>'
+                  : isPrev   ? '<span class="hi-badge hi-badge-prev">PREV</span>' : '';
+
+      const rowClick = isHist
+        ? `repinFromHistory('${card.card_id.replace(/'/g,"\\'")}')` : `toggleHistory()`;
+
+      const leftBtn = isHist
+        ? `<button class="hi-remove" onclick="event.stopPropagation();removeFromHistory('${card.card_id.replace(/'/g,"\\'")}')">X</button>`
+        : `<div class="hi-spacer"></div>`;
+
+      const slab = card.slab_info;
+      let slabRow = '';
+      if (slab && slab.grade && slab.grade !== '?' &&
+          slab.price && slab.price !== 'N/A' && slab.price !== '-') {
+        const co       = (slab.company && slab.company !== '?') ? slab.company + ' ' : '';
+        const gradeStr = co + slab.grade;
+        const bid      = slab.price_val ? slabMaxBid(slab.price_val) : '';
+        slabRow = `<div class="hi-slab">${esc(gradeStr)} - ${esc(slab.price)}${bid}</div>`;
+      }
+
+      const imgHtml = card.image_url
+        ? `<img src="${card.image_url}" onerror="this.style.display='none'"
+               onclick="event.stopPropagation();window.open('${url}','_blank')"
+               title="Open on TCGPlayer" style="cursor:pointer">`
+        : '<div style="width:45px;flex-shrink:0"></div>';
+
+      return `
+        <div class="history-item${isPinned ? ' hi-is-pinned' : ''}" onclick="${rowClick}">
+          ${leftBtn}
+          ${imgHtml}
+          <div class="hi-info">
+            <div class="hi-name">${esc(card.name)}${badge}</div>
+            <div class="hi-set">${esc(card.set_name)}${card.pinnedAt ? ' - ' + card.pinnedAt : ''}</div>
+            <div class="hi-price">${esc(card.market_price || 'N/A')}${cardMaxBidHtml(card)}</div>
+            ${slabRow}
+          </div>
+        </div>`;
+    }
+
+    function renderHistory() {
+      const list = document.getElementById('historyList');
+
+      // Combined list: current pinned first, then previous, then history (deduped)
+      const all = [];
+      if (pinnedCard) all.push({ ...pinnedCard, _status: 'pinned' });
+      if (previousPinned && previousPinned.card_id !== pinnedCard?.card_id)
+        all.push({ ...previousPinned, _status: 'prev' });
+      const liveIds = new Set([pinnedCard?.card_id, previousPinned?.card_id].filter(Boolean));
+      for (const c of pinHistory) {
+        if (!liveIds.has(c.card_id)) all.push({ ...c, _status: 'hist' });
+      }
+
+      if (all.length === 0) {
+        list.innerHTML = '<p style="color:rgba(255,255,255,0.3);font-size:12px;padding:8px 0">No history yet. Click cards to pin them.</p>';
+        return;
+      }
+      list.innerHTML = all.map(historyRowHtml).join('');
+    }
+
+    // ── Constraint layout ──────────────────────────────────────────────────────
+    // When the window is narrow, both card containers scale down together (same
+    // factor, anchored to their right edge) until the left panels have at least
+    // MIN_PANEL_W px. Below MIN_SCALE the panels shrink instead of the cards.
+    const MIN_PANEL_W = 140;
+    const LAYOUT_GAP  = 12;
+    const MIN_SCALE   = 0.42;
+
+    function updateConstraints() {
+      if (overlayManuallyHidden) return;
+      const overlayEl = document.getElementById('overlayContainer');
+      const pinnedEl  = document.getElementById('pinnedCard');
+      const noCardEl  = document.getElementById('noCard');
+      const topPanel  = document.querySelector('.top-left-panel');
+
+      // Reset transforms so getBoundingClientRect gives natural dimensions
+      overlayEl.style.transform = '';
+      pinnedEl.style.transform  = '';
+
+      const cRect     = overlayEl.getBoundingClientRect();
+      const hasPinned = pinnedEl.children.length > 0;
+      const pRect     = hasPinned ? pinnedEl.getBoundingClientRect() : null;
+
+      // How much space is naturally available left of the card columns?
+      const naturalBottom = cRect.left - LAYOUT_GAP;
+      const naturalTop    = pRect ? pRect.left - LAYOUT_GAP : window.innerWidth;
+      const naturalAvail  = Math.min(naturalBottom, naturalTop);
+
+      // Compute scale needed to give left panels MIN_PANEL_W px
+      let scale = 1.0;
+      if (naturalAvail < MIN_PANEL_W) {
+        const deficit  = MIN_PANEL_W - naturalAvail;
+        const refWidth = Math.max(cRect.width, pRect ? pRect.width : 0);
+        scale = refWidth > 0 ? Math.max(MIN_SCALE, 1.0 - deficit / refWidth) : MIN_SCALE;
+      }
+
+      if (scale < 1.0) {
+        overlayEl.style.transform       = `scale(${scale.toFixed(3)})`;
+        overlayEl.style.transformOrigin = 'bottom right';
+        if (hasPinned) {
+          pinnedEl.style.transform       = `scale(${scale.toFixed(3)})`;
+          pinnedEl.style.transformOrigin = 'top right';
+        }
+      }
+
+      // Analytically derive left edges after scaling (right anchor = innerWidth - 20)
+      const rightAnchor   = window.innerWidth - 20;
+      const scaledCLeft   = rightAnchor - cRect.width  * scale;
+      const scaledPLeft   = pRect ? rightAnchor - pRect.width * scale : window.innerWidth;
+
+      const bottomAvail = Math.max(60, scaledCLeft - LAYOUT_GAP);
+      const topAvail    = Math.max(60, hasPinned ? scaledPLeft - LAYOUT_GAP : window.innerWidth - LAYOUT_GAP);
+
+      const stackEl = document.getElementById('bottomLeftStack');
+      if (stackEl) stackEl.style.maxWidth = bottomAvail + 'px';
+      if (noCardEl) noCardEl.style.fontSize = bottomAvail < 100 ? '9px' : '12px';
+      if (topPanel) topPanel.style.maxWidth = topAvail + 'px';
+    }
+
+    window.addEventListener('resize', updateConstraints);
+    setTimeout(updateConstraints, 100);
+
+    // ── Overlay toggle ─────────────────────────────────────────────────────────
+    let overlayManuallyHidden = false;
+    function toggleOverlay() {
+      overlayManuallyHidden = !overlayManuallyHidden;
+      document.body.classList.toggle('overlay-manually-hidden', overlayManuallyHidden);
+      document.getElementById('overlayToggle').textContent =
+        overlayManuallyHidden ? 'Show overlay' : 'Hide overlay';
+      if (!overlayManuallyHidden) {
+        document.getElementById('overlayContainer').style.transform = '';
+        document.getElementById('pinnedCard').style.transform = '';
+        updateConstraints();
+      }
+    }
+
+    // ── Init ───────────────────────────────────────────────────────────────────
+    connect();
+</script>
+</body>
+</html>

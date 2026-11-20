@@ -1,0 +1,23 @@
+[project]
+name = "pokescanner"
+version = "0.1.0"
+description = "Real-time Pokémon TCG card scanner and price overlay for Whatnot livestreams"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+
+[tool.setuptools.packages.find]
+include = ["pokescanner*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["data", "models", "output", "dist", "runs"]
+
+[tool.ruff.lint]
+# CI gate: syntax errors, undefined names, invalid comparisons.
+# Style rules are intentionally not enforced on the existing code base yet.
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,0 +1,23 @@
+{
+  "_help": "Where setup downloads the data bundles from. Maintainers: paste a direct-download URL per bundle. size_bytes and sha256 are filled in automatically by scripts/setup/make_data_bundle.py. Hugging Face: https://huggingface.co/datasets/<user>/<repo>/resolve/main/<file>. Google Drive share links also work (via gdown) but Drive may rate-limit large public files.",
+  "bundles": {
+    "core": {
+      "file": "pokescanner-data-core.zip",
+      "description": "card images, embeddings, price DB, mappings",
+      "required": true,
+      "url": "https://huggingface.co/datasets/team-rocket-pokescanner/pokescanner-data/resolve/main/pokescanner-data-core.zip",
+      "size_bytes": 6822088176,
+      "sha256": "e706aa58d7164211b184bf2daf25764243075099524a6d2c0b0473109f418f9d",
+      "check": "data/card_manifest.json"
+    },
+    "training": {
+      "file": "pokescanner-data-training.zip",
+      "description": "raw YOLO training frames + labels",
+      "required": false,
+      "url": "https://huggingface.co/datasets/team-rocket-pokescanner/pokescanner-data/resolve/main/pokescanner-data-training.zip",
+      "size_bytes": 617441100,
+      "sha256": "b13fe737e0a50a3e4e844dcd993dcd3546e8c43f8992d897183421020613e989",
+      "check": "data/train_labels"
+    }
+  }
+}

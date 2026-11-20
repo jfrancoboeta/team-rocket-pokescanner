@@ -1,0 +1,109 @@
+# Progress Log & Project History
+
+Running log of what changed, what was tried, and what was dropped. **Add an entry per working session** (newest last) so collaborators and AI assistants can see why things are the way they are. Keep the *Approaches tried and abandoned* section up to date when a plan changes: it is the main reason this file exists.
+
+---
+
+## Approaches tried and abandoned
+
+### 1. Synthetic YOLO training data → replaced by real stream frames
+**Tried:** `train_yolo_synthetic.py` generated 8,000 train + 2,000 val images by compositing downloaded card scans onto procedurally drawn backgrounds (wood grain, playmats, felt, concrete, marble, dark "stream" backdrops) with rotation, perspective and lighting augmentation, then trained YOLOv8n-OBB (50 epochs, 640 px).
+
+| | |
+|---|---|
+| ![synthetic example 1](history/synthetic_examples/synthetic_01.jpg) | ![synthetic example 2](history/synthetic_examples/synthetic_02.jpg) |
+
+**Result:** failed completely on real streams. The model learned "clean scan on a flat texture" and did not transfer to real Whatnot frames: hands, sleeves, toploaders, glare, motion blur, compression, and many cards on screen at once with only one being the auction card.
+
+**Now:** `scripts/training/collect_frames.py` → `annotate_frames.py` → `retrain_yolo.py`, trained only on hand-annotated real stream frames (including negative frames with no card). Same approach for the slab label detector. Real-data training curves:
+
+| Card detector | Slab label detector |
+|---|---|
+| ![card](history/card_detector_training_results.png) | ![slab](history/slab_detector_training_results.png) |
+
+Removed in the repository restructure: the script and its 766 MB `data/yolo_dataset/`.
+
+### 2. TCGdex as the primary card + price source → TCGCSV (TCGPlayer mirror)
+The original plan (old `CHECKLIST.md`) downloaded ~18k cards from TCGdex. Replaced by `download_all_en.py` / `download_tcgcsv_jp.py` on TCGCSV, which gives 600×825 images, USD TCGPlayer prices and product URLs. TCGdex survives only in `refresh_prices.py` as a supplementary price source for cards TCGCSV doesn't cover. Only categories 3 (EN) and 85 (JP) exist on TCGCSV; Topps is absent.
+
+### 3. Perceptual-hash pre-filter → plain CLIP + FAISS over every card
+Stage 1 of the original pipeline: dHash/pHash/wHash + colour histograms (`build_hashes.py`, `recognition/hash_filter.py`) to narrow 18k cards to ~100 before CLIP. FAISS search over all ~57k embeddings is already sub-millisecond, and the scanner never wired the hash stage in. Removed in the restructure along with `data/hashes/`.
+
+### 4. GOT-OCR 2.0 for slab grades → EasyOCR fast path
+GOT-OCR 2.0 is an autoregressive vision-LLM and took ~3 s per label, too slow for a 3-second auction. Replaced by EasyOCR on a small CLAHE-enhanced crop with a 2× upscale retry (`recognition/slab_ocr.py`, formerly `got_ocr.py`). PaddleOCR was also in the old requirements but never used at runtime.
+
+### 5. Modules built but never integrated
+Removed in the restructure; recover them from the original folder if revisited:
+- `recognition/ocr_fallback.py`: OCR + fuzzy name match when CLIP confidence < 0.80.
+- `recognition/variant_detector.py`: 1st Edition stamp, shadowless, holo vs reverse holo, stamped promos.
+- `slab_detection/slab_detector.py`: superseded by YOLO + slab FAISS directly in the scanner.
+- `capture/` (`screen_capture`, `change_detector`, `roi_selector`): the scanner has its own DXcam loop and ROI selector.
+- `utils/logger.py`, `utils/preprocessing.py`.
+
+### 6. Unanimous slab vote bypassing the confidence threshold → reverted
+When all 3 accumulator passes agreed, the 0.585 confidence threshold was skipped. This accepted confident-but-wrong labels, so it was reverted in the 2026-04-20 session. Agreement no longer bypasses the threshold.
+
+### 7. `faiss-gpu` → `faiss-cpu`
+There are no `faiss-gpu` pip wheels for Windows. The scanner already calls `FAISSSearch(use_gpu=False)`, and CPU search is fast enough.
+
+---
+
+## Known issues / TODO
+
+- **F4 before the first frame**: `_ocr_stream_info(frame)` in `app/scanner.py` uses the `frame` from the previous loop iteration. Pressing F4 before any frame has been grabbed would raise `NameError`. Harmless in practice; marked `# noqa: F821`. Proper fix: pass `camera.get_latest_frame()`.
+- **`card_variants` legacy field** is still written in the no-grade paths of `_bg_slab_ocr`; should become `graded_variants`.
+- **Graded variants** are fetched for slot 0 only, and need a `get_variants()` mapping in `pricecharting_mapping.json`.
+- **`estimate_price_for_grade`** may return `None` for obscure grades, with no fallback display.
+- **`AUTO_OCR_INTERVAL`** (30 s) is hard-coded; could move to `configs/settings.json`.
+- **Seller auto-OCR** is best-effort on a small top-left crop; F4 is the fallback.
+- **YOLO card detector** was trained mostly on English cards and may miss Japanese cards and promos.
+- **TRT engines** must be re-exported after every YOLO retrain, and per GPU.
+
+---
+
+## Session log
+
+### 2026-04-19
+1. **Slab confidence threshold** lowered from `< 0.60` to `< 0.585`; it was rejecting valid detections (e.g. 0.596).
+2. **Auto-OCR of seller/shipping** (Group B): seller from the top-left 10%×15% crop, shipping from the bottom-left crop (regex on "ship", "free", `$X.XX + taxes`). Pushes a `stream_info` patch on change.
+3. **Graded variants (PriceCharting)** replaced TCGPlayer raw variants in the slab table (`slab_lookup.get_variants()`), slot 0 only. Field renamed `card_variants` → `graded_variants`.
+4. **Unknown-slab fix**: `_push_unknown_state()` no longer overwrites grade + prices already pushed by early OCR (`seq >= 1`).
+5. **`stream_info` patch** in `overlay.html` updates shipping/seller in place.
+6. Created `CLAUDE.md`.
+
+### 2026-04-19 (continued)
+1. Unanimous top-1 auto-accept (later reverted, see *Abandoned #6*).
+2. **Synthetic "Grade 10" price**: median of non-premium brand-10 prices, since PriceCharting has no generic row.
+3. **N/A / Err price states**: no PC mapping → `N/A`; HTTP error → `{"_error": "HTTP 403"}` (not cached) → red `Err`.
+4. **Colour vote factor** (`_color_vote_factor`, HSV pixel math < 0.5 ms): boosts/penalises CGC Pristine (gold), CGC modern (red), BGS Black Label (dark).
+5. **Slab stall fix**: a score jump > 0.12 only resets passes if the top-1 identity changed.
+6. `download_all_en.py`: `--list-categories`, `--extra-categories`; manifest/mapping preservation fixes (was silently deleting `ja-` cards).
+7. `download_tcgcsv_jp.py`: removed a fallback that could return category 3 (English).
+8. New `audit_dataset.py`. Deleted the obsolete `download_cards.py`, `download_jp_cards.py`.
+
+### 2026-04-20
+1. **Product filtering** in both download scripts (`is_product`): a card number means never a product; no number + product keyword means skip.
+2. **`clean_tcg_products.py`**: retroactive cleanup; flagged 2,959 product entries.
+3. **`pc_blocklist.json`** + blocklist support in `download_pricecharting_extras.py` (Method B). Method C tries TCGPlayer first, then a PriceCharting fallback.
+4. `build_db.py` NOT NULL crash fix (`info.get("name") or "Unknown"`).
+5. Reverted the unanimous-vote threshold bypass.
+6. **PC card prices**: `_pc_id_map` (card_id → pc_id) + background `_fetch_pc_price_patch()`; new `SlabPriceLookup.fetch_pc_ungraded_price()`.
+
+### 2026-11-20: Repository restructure
+Turned the working folder into a collaborative GitHub repository (`repository/`). **No runtime logic changed**; verified by running `--demo` on the same images in both trees (identical detections, matches and scores) and by starting the live scanner from the new tree.
+
+- `src/` → `pokescanner/` package. `main.py` (2,366 lines) split by mode into `pokescanner/app/{startup,scanner,demo,slab_tests,roi}.py` + `pokescanner/cli.py`; `run_scanner` moved verbatim. `main.py` is now a 6-line shim.
+- `pokescanner/paths.py` is the single source of `PROJECT_ROOT` / `DATA_DIR` / ….
+- `overlay.html` → `pokescanner/overlay/static/`; `got_ocr.py` → `slab_ocr.py`.
+- `scripts/` grouped into `setup/`, `data/`, `cleaning/`, `index/`, `training/`; fixed every "Next: py scripts/…" hint, including references to scripts that no longer existed.
+- New: `setup.ps1`, `scripts/setup/{check_setup,install_data,make_data_bundle}.py`, `tests/`, GitHub Actions CI (ruff + pytest), `pyproject.toml`.
+- `requirements.txt` rewritten from actual imports: added `easyocr`, `httpx`, `beautifulsoup4`, `mss`, `curl_cffi`, PyQt6; removed unused `paddleocr`, `fuzzywuzzy`, `ImageHash`; `faiss-gpu` → `faiss-cpu`; CUDA torch via `--extra-index-url`.
+- Debug output moved from `demos/*debug*` to `output/`; sample images to `samples/`.
+- Large data distributed as `pokescanner-data-core.zip` (6.8 GB) / `-training.zip` (0.6 GB) instead of git. `setup.ps1` → `install_data.py` downloads them from the URLs in `configs/data_sources.json` after a y/N prompt (resume, SHA-256 verify, extract, version marker for updates). Hosting: **private Hugging Face dataset under an organization** (private personal repos can't be shared; the card scans are copyrighted, so not public). The installer sends the saved HF token, and on 401/403 asks for a Read token once and saves it. Google Drive is supported via gdown but rate-limits large public files.
+- Moved the pre-restructure working folder to `../localdev/` (reference copy only, not maintained).
+- Fixed a plug-and-play bug found while testing: with an unpinned `torch`, pip resolved to the newest **CPU** wheel on PyPI instead of the CUDA build. Now pinned to `torch==2.11.0+cu128` / `torchvision==0.26.0+cu128`, and other key libraries are capped at their tested major versions.
+- Removed dead code: `preprocess_slab_crop_old`, `_ocr_slab_easyocr`, the unused modules in *Abandoned #3–#5*, the synthetic trainer, `cleanup.py`, root `yolo26n.pt` / `yolov8n-obb.pt`, `.onnx` exports, the outdated `CHECKLIST.md`.
+
+### Pending from earlier sessions
+- ✅ Product cleanup from 2026-04-20: verified on 2026-11-20, `clean_tcg_products.py` flags 0 products (already applied).
+- Dataset audit on 2026-11-20: 61,128 manifest entries, 57,022 with images (93.3%). Missing: 2,901 `jp-tcg`, 1,204 `en-tcg`, 1 promo. Investigate with `audit_dataset.py --missing-by-set`, and try `download_pricecharting_extras.py --method-c`.

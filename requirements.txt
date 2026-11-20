@@ -1,0 +1,52 @@
+# PokéScanner — runtime dependencies
+# Python 3.11–3.13, Windows 10/11, NVIDIA GPU (CUDA 12.8 driver or newer).
+#
+#   pip install -r requirements.txt
+#
+# The extra index provides the CUDA builds of torch/torchvision. Without it pip
+# installs the CPU-only build from PyPI and CLIP becomes ~50x slower.
+# Older drivers: change cu128 in the URL and both +cu128 pins below to cu126
+# (https://pytorch.org/get-started/previous-versions/).
+--extra-index-url https://download.pytorch.org/whl/cu128
+
+# ── ML ──────────────────────────────────────────────────
+torch==2.11.0+cu128       # exact CUDA build; an unpinned torch resolves to the CPU wheel on PyPI
+torchvision==0.26.0+cu128
+open-clip-torch>=2.24,<4
+faiss-cpu>=1.8,<2       # faiss-gpu has no Windows wheels; CPU search is <1 ms here
+ultralytics>=8.3,<8.5
+easyocr>=1.7,<2
+
+# ── Imaging ─────────────────────────────────────────────
+numpy>=1.26,<2.4
+opencv-python>=4.9,<5   # GUI build: ROI selector and annotators use cv2.imshow
+Pillow>=10.2,<13
+
+# ── Screen capture ──────────────────────────────────────
+dxcam>=0.0.5
+mss>=9.0                # fallback when DXGI capture fails
+
+# ── Overlay server ──────────────────────────────────────
+fastapi>=0.110,<1
+uvicorn[standard]>=0.27
+websockets>=12.0
+
+# ── Pricing / scraping ──────────────────────────────────
+httpx>=0.27
+beautifulsoup4>=4.12
+requests>=2.31
+aiohttp>=3.9
+curl_cffi>=0.7          # build_pricecharting_map.py (Cloudflare-friendly client)
+
+# ── Utilities ───────────────────────────────────────────
+huggingface_hub>=0.30   # data bundle: private dataset login (`hf auth login`)
+gdown>=5.1              # data bundle download when hosted on Google Drive
+pynput>=1.7.6
+tqdm>=4.66
+
+# ── Optional: native transparent overlay (py main.py --overlay) ──
+PyQt6>=6.6
+PyQt6-WebEngine>=6.6
+
+# ── Optional: TensorRT YOLO engines (scripts/training/export_trt.py) ──
+# tensorrt>=10.0

@@ -1,0 +1,34 @@
+{
+  "capture": {
+    "mode": "continuous",
+    "target_fps": 120,
+    "roi": null,
+    "hotkey": "ctrl+shift+s"
+  },
+  "detection": {
+    "change_threshold": 10,
+    "cooldown_ms": 500,
+    "consecutive_frames_required": 3
+  },
+  "recognition": {
+    "hash_candidates": 100,
+    "clip_model": "ViT-H-14",
+    "clip_pretrained": "laion2b_s32b_b79k",
+    "confidence_high": 0.92,
+    "confidence_medium": 0.80,
+    "use_ocr_fallback": true,
+    "use_tensorrt": false
+  },
+  "pricing": {
+    "primary_source": "tcgdex",
+    "currency": "USD",
+    "refresh_interval_hours": 24
+  },
+  "overlay": {
+    "max_cards_displayed": 3,
+    "theme": "dark",
+    "position": "bottom-right",
+    "opacity": 0.95,
+    "websocket_port": 8765
+  }
+}
