@@ -1,0 +1,56 @@
+# ── Python ──────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+build/
+
+# ── Editors / OS ────────────────────────────────────────
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Per-machine config ──────────────────────────────────
+configs/roi.json
+.claude/settings.local.json
+
+# ── Data bundle (distributed via Google Drive, see README) ──
+dist/
+data/card_images/
+data/card_manifest.json
+data/embeddings/
+data/prices/*
+!data/prices/pc_blocklist.json
+!data/prices/.gitkeep
+data/.bundle-*.json
+data/download_log.json
+data/cards_detailed.json
+data/review_pc_progress.json
+data/hashes/
+
+# Training data (optional bundle) and derived datasets (rebuild with --build-only)
+data/train_frames/
+data/train_labels/
+data/slab_training/
+data/yolo_real_dataset/
+data/slab_real_dataset/
+data/yolo_dataset/
+data/slab_labels/unsorted/
+
+# ── Models ──────────────────────────────────────────────
+# .pt weights are committed; TensorRT / ONNX exports are GPU-specific.
+models/*.engine
+models/*.onnx
+yolo*.pt
+
+# ── Generated output ────────────────────────────────────
+output/*
+!output/.gitkeep
+runs/
+logs/
+*.log

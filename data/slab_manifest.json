@@ -1,0 +1,61 @@
+{
+  "PSA-modern": {
+    "company": "PSA",
+    "label_type": "modern",
+    "description": "PSA modern label — red banner top, white body, all grades 1-10 same design",
+    "images_dir": "data/slab_labels/PSA/modern"
+  },
+  "PSA-vintage": {
+    "company": "PSA",
+    "label_type": "vintage",
+    "description": "PSA vintage label — older layout, different hologram placement, pre-2000s",
+    "images_dir": "data/slab_labels/PSA/vintage"
+  },
+
+  "CGC-modern": {
+    "company": "CGC",
+    "label_type": "modern",
+    "description": "CGC modern standard label — all grades including Gem Mint 10 use this design",
+    "images_dir": "data/slab_labels/CGC/modern"
+  },
+  "CGC-blue-vintage": {
+    "company": "CGC",
+    "label_type": "blue_vintage",
+    "description": "CGC old blue label — light blue background, pre-2017 design",
+    "images_dir": "data/slab_labels/CGC/blue_vintage"
+  },
+  "CGC-pristine-10": {
+    "company": "CGC",
+    "label_type": "pristine_10",
+    "description": "CGC Pristine 10 — black label with gold/silver accents",
+    "images_dir": "data/slab_labels/CGC/pristine_10"
+  },
+
+  "BGS-standard": {
+    "company": "BGS",
+    "label_type": "standard",
+    "description": "BGS standard label — white body, 4 subgrade boxes, gold header",
+    "images_dir": "data/slab_labels/BGS/standard"
+  },
+  "BGS-black-label-10": {
+    "company": "BGS",
+    "label_type": "black_label_10",
+    "description": "BGS Black Label 10 — all-black label, only when all 4 subgrades are perfect 10",
+    "images_dir": "data/slab_labels/BGS/black_label_10"
+  },
+
+  "SGC-modern": {
+    "company": "SGC",
+    "label_type": "modern",
+    "description": "SGC modern label — dark/black + gold scheme, all grades same design",
+    "images_dir": "data/slab_labels/SGC/modern"
+  },
+
+  "TAG-standard": {
+    "company": "TAG",
+    "label_type": "standard",
+    "description": "TAG Grading standard label — all grades same visual design",
+    "images_dir": "data/slab_labels/TAG/standard"
+  }
+
+}
