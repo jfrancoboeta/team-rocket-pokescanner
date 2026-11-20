@@ -107,3 +107,9 @@ Turned the working folder into a collaborative GitHub repository (`repository/`)
 ### Pending from earlier sessions
 - ✅ Product cleanup from 2026-04-20: verified on 2026-11-20, `clean_tcg_products.py` flags 0 products (already applied).
 - Dataset audit on 2026-11-20: 61,128 manifest entries, 57,022 with images (93.3%). Missing: 2,901 `jp-tcg`, 1,204 `en-tcg`, 1 promo. Investigate with `audit_dataset.py --missing-by-set`, and try `download_pricecharting_extras.py --method-c`.
+
+### 2026-11-20 (continued): Published + first full data update
+- Published to GitHub (private): `jfrancoboeta/team-rocket-pokescanner`; CI green. Data bundles hosted in the private Hugging Face dataset `team-rocket-pokescanner/pokescanner-data`.
+- Added `scripts/update_all.py`: one command for new sets → product cleanup → DB → prices → re-index (only when the manifest changed) → audit. `--prices-only`, `--pricecharting`, `--bundle`, `--dry-run`.
+- **Fixed downloader crash** on TCGCSV entries with `"cleanName": null` (product 489339, SWSH10 Astral Radiance blister). `dict.get(k, default)` returns `None` for a present-but-null key; now `get(...) or ...`, and nameless entries are skipped. Same fix in the JP downloader. (Same class of bug as the 2026-04-20 `build_db.py` NOT NULL fix: watch for it in any TCGCSV field.)
+- First full `update_all.py` run: manifest 61,128 → **63,217** entries, embeddings 57,022 → **59,328** images. Core bundle rebuilt (62,273 files, 7.40 GB) and re-uploaded. **Upload stalls** (connection stuck in `CloseWait`, 0 CPU) happened with both `hf upload` and `hf upload-large-folder` on `hf_xet` 1.4.3; upgrading to `hf_xet` 1.8.0 fixed it, and the re-upload took 50 s thanks to chunk-level dedup (only changed chunks are sent). Also note: the repo lives in OneDrive, which syncs the multi-GB zips in `dist/` and competes for upload bandwidth.

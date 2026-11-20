@@ -6,8 +6,8 @@
       "description": "card images, embeddings, price DB, mappings",
       "required": true,
       "url": "https://huggingface.co/datasets/team-rocket-pokescanner/pokescanner-data/resolve/main/pokescanner-data-core.zip",
-      "size_bytes": 6822088176,
-      "sha256": "e706aa58d7164211b184bf2daf25764243075099524a6d2c0b0473109f418f9d",
+      "size_bytes": 7398454304,
+      "sha256": "ac4935058fd3be0d5779d04098461f2aeddefd69e0e207d009fc2af85155e250",
       "check": "data/card_manifest.json"
     },
     "training": {
