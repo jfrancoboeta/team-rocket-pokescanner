@@ -2,6 +2,18 @@
 
 Every maintenance command, grouped by task. Run all commands **from the repository root** with the venv active (`.\.venv\Scripts\Activate.ps1`).
 
+## One command: update everything
+
+```powershell
+py scripts/update_all.py                    # new EN + JP sets → cleanup → DB → prices → re-index (only if cards changed) → audit
+py scripts/update_all.py --prices-only      # just refresh prices (~1–2 min)
+py scripts/update_all.py --pricecharting    # + map new sets on PriceCharting for graded prices (slow, resumable)
+py scripts/update_all.py --bundle           # + rebuild the data bundle zips for teammates
+py scripts/update_all.py --dry-run          # show the steps without running them
+```
+
+Other flags: `--skip-jp`, `--supplementary-prices` (TCGdex prices for cards TCGCSV lacks), `--force-embeddings`. It stops at the first failing step, and every step is safe to re-run. The sections below are the individual steps, for when you want to run one by hand.
+
 | Task | Section |
 |---|---|
 | Refresh prices | [1. Prices](#1-prices) |

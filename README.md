@@ -93,6 +93,8 @@ Other browsers: `--overlay-edge`, `--overlay-brave`, `--overlay-firefox`, `--ove
 
 Prices refresh automatically in the background whenever they are more than 24 h old.
 
+To pull newly released sets and refresh everything: `py scripts/update_all.py` (see [docs/COMMANDS.md](docs/COMMANDS.md)).
+
 ---
 
 ## Is it plug-and-play?

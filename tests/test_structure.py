@@ -8,7 +8,7 @@ import pytest
 from pokescanner import paths
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = sorted((ROOT / "scripts").glob("*/*.py"))
+SCRIPTS = sorted((ROOT / "scripts").glob("*.py")) + sorted((ROOT / "scripts").glob("*/*.py"))
 
 
 def test_project_root_is_repo_root():
