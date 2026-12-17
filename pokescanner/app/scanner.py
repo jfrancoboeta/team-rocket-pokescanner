@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from pokescanner.paths import PROJECT_ROOT, CONFIGS_DIR
 from pokescanner.pricing.slab_prices import GRADE_NAMES
+from pokescanner.pricing.bidding import format_max_bid
 from pokescanner.app.startup import _warmup_yolo, inject_card_backs, check_and_refresh_prices
 
 
@@ -1379,9 +1380,7 @@ def run_scanner(settings: dict, overlay_window: bool = False, overlay_flag: str 
 
                     if p is not None:
                         price_display = p.display_price
-                        max_bid_str = None
-                        if p.market_price and p.market_price > SHIPPING_COST:
-                            max_bid_str = f"${(p.market_price - SHIPPING_COST) * MAX_BID_MARGIN:.2f}"
+                        max_bid_str = format_max_bid(p.market_price, SHIPPING_COST, MAX_BID_MARGIN)
                     else:
                         _pid = price_db.get_tcgplayer_pid(m.card_id)
                         if _pid and slab_lookup.has_mapping(_pid):
@@ -1396,9 +1395,7 @@ def run_scanner(settings: dict, overlay_window: bool = False, overlay_flag: str 
 
                     variant_list = []
                     for vp in price_db.get_all_variant_prices(m.card_id):
-                        v_max = None
-                        if vp.market_price and vp.market_price > SHIPPING_COST:
-                            v_max = f"${(vp.market_price - SHIPPING_COST) * MAX_BID_MARGIN:.2f}"
+                        v_max = format_max_bid(vp.market_price, SHIPPING_COST, MAX_BID_MARGIN)
                         variant_list.append({"name": vp.variant, "price": vp.display_price, "max_bid": v_max})
 
                     _tcg_pid = price_db.get_tcgplayer_pid(m.card_id)
