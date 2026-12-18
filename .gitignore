@@ -54,3 +54,7 @@ output/*
 runs/
 logs/
 *.log
+
+# Auto-captured frames and per-machine capture tiles (scripts/training/auto_capture.py)
+data/auto_frames/
+configs/capture_regions.json

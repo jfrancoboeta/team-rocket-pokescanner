@@ -218,6 +218,22 @@ py scripts/training/retrain_slab_yolo.py      # → models/slab_detector.pt
 
 Options: `--epochs` (150), `--batch-size`, `--img-size` (1024). Run outputs go to `runs/` (git-ignored).
 
+**Collecting a lot of training frames (model-assisted)**
+
+Watch several streams at once (tiled windows, or long recorded breaks/auctions) and let the tools do the clicking:
+
+```powershell
+py scripts/training/auto_capture.py --select-regions     # once: draw one box per stream tile
+py scripts/training/auto_capture.py --minutes 60          # saves new, non-duplicate frames from every tile (F9 pause, F10 stop)
+py scripts/training/prelabel.py data/auto_frames/<session>                 # current detector drafts a box per frame
+py scripts/training/review_labels.py data/auto_frames/<session> --auto-accept 0.85 --order conf
+py scripts/training/review_labels.py data/auto_frames/<session> --export-to-training
+```
+
+- Review keys: Enter accept, N no auction card, R redraw (4 clicks), D discard, B back, Q quit (resumable).
+- `--auto-accept 0.85`: on the 54 held-out validation frames, every draft at confidence ≥ 0.85 was right (39/39, median IoU 0.93 with the hand label), and every "no card" draft too (11/11). The only wrong drafts were low-confidence boxes on frames with no auction card. Spot-check auto-accepted frames from new streamers.
+- **Test sets:** use `--test` (no auto-accept, every frame checked). The drafts come from the model being evaluated, so accepting them unseen would grade it against its own answers.
+
 **Then re-export TensorRT** (the old `.engine` no longer matches the new `.pt`):
 ```powershell
 pip install tensorrt
