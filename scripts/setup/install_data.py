@@ -11,6 +11,7 @@ with resume support, or a Google Drive share link (via gdown).
 Usage:
   py scripts/setup/install_data.py                  # core bundle (asks before downloading)
   py scripts/setup/install_data.py --training       # core + optional training bundle
+  py scripts/setup/install_data.py --test           # core + unseen-stream test set
   py scripts/setup/install_data.py --yes            # no prompt (CI / scripted installs)
   py scripts/setup/install_data.py --force          # reinstall even if up to date
   py scripts/setup/install_data.py path/to/bundle.zip [...]   # install local zip(s), no download
@@ -291,6 +292,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Download and install PokéScanner data bundles")
     parser.add_argument("zips", nargs="*", help="Install these local zip files instead of downloading")
     parser.add_argument("--training", action="store_true", help="Also install the optional training bundle")
+    parser.add_argument("--test", action="store_true", help="Also install the unseen-stream test set (data/test_unseen)")
     parser.add_argument("--yes", "-y", action="store_true", help="Don't ask before downloading")
     parser.add_argument("--force", action="store_true", help="Reinstall even if already up to date")
     parser.add_argument("--keep-zip", action="store_true", help="Keep downloaded zips in dist/")
@@ -311,7 +313,7 @@ def main() -> int:
             if not install_bundle(name, spec, args):
                 print("\n  ✗ Required data is not installed; the scanner cannot run without it.")
                 return 1
-        elif args.training:
+        elif getattr(args, name, False):
             install_bundle(name, spec, args)
 
     print("\n  Next: py scripts/setup/check_setup.py")

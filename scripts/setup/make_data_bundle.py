@@ -8,12 +8,14 @@ Archive entries start with data/..., so collaborators extract at the repo root
 
   pokescanner-data-core.zip      required to run the scanner (~6.8 GB)
   pokescanner-data-training.zip  optional, raw YOLO annotation frames (~0.6 GB)
+  pokescanner-data-test.zip      optional, unseen-stream test set (data/test_unseen)
 
 Already-compressed files (images, .npy, .bin) are stored, text/db is deflated.
 
 Usage:
   py scripts/setup/make_data_bundle.py                 # both bundles → dist/
   py scripts/setup/make_data_bundle.py --core-only
+  py scripts/setup/make_data_bundle.py --only test
   py scripts/setup/make_data_bundle.py --out D:/share
 """
 import sys
@@ -44,6 +46,9 @@ BUNDLES = {
         "data/train_frames",
         "data/train_labels",
         "data/slab_training",
+    ],
+    "pokescanner-data-test.zip": [
+        "data/test_unseen",
     ],
 }
 
@@ -96,12 +101,16 @@ def main():
     parser = argparse.ArgumentParser(description="Build PokéScanner data bundles")
     parser.add_argument("--out", type=str, default=str(PROJECT_ROOT / "dist"))
     parser.add_argument("--core-only", action="store_true")
+    parser.add_argument("--only", choices=[n.split("-")[-1].removesuffix(".zip") for n in BUNDLES],
+                        help="Build one bundle (core, training or test)")
     args = parser.parse_args()
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, items in BUNDLES.items():
         if args.core_only and "core" not in name:
+            continue
+        if args.only and not name.endswith(f"-{args.only}.zip"):
             continue
         build(name, items, out_dir)
     print(f"\n  Upload the zip(s) in {out_dir}, paste each URL into configs/data_sources.json, and commit it.")
