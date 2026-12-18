@@ -54,6 +54,9 @@ There are no `faiss-gpu` pip wheels for Windows. The scanner already calls `FAIS
 
 **Kept:** `app/demo.py` downscales inputs larger than 1920 px, and falls back to the OpenCV detector when YOLO finds nothing. The live scanner still uses YOLO alone: it was trained with negative frames so it stays quiet when no card is shown.
 
+### 9. Retraining the card detector with early stopping on the frozen val split
+The first retrain on the new frames (2026-12-18, `patience=25`) stopped after 26 epochs. The frozen 54-frame val split is already near its ceiling for v1 (mAP50-95 0.989), so val mAP stopped improving at epoch 1 and the "best" checkpoint was barely trained. **Kept:** a fixed 100 epochs with early stopping off (`patience=0`), and model choice from the unseen-stream test set instead of val mAP.
+
 ---
 
 ## Known issues / TODO
@@ -141,3 +144,20 @@ Turned the working folder into a collaborative GitHub repository (`repository/`)
   | `IMG_2960` | Rosa's Encouragement, 30th Celebration Reverse Holo (Deck Exclusives) 0.715 | Rosa's Encouragement, Cosmos Holo (Prize Pack) 0.872. The ME03 printing is #4 (0.832): the variants share the artwork |
 
 - The old ≈0.871 in `CLAUDE.md` was most likely measured with a TensorRT engine. Running the `.pt` at the engine's 640 px makes YOLO detect `IMG_2959` (confidence 0.308, just above 0.30) and gives 0.888 with the old demo, 0.870 with the new one (YOLO's crop, no fallback). `CLAUDE.md` and `CONTRIBUTING.md` now give both numbers.
+
+### 2026-12-18: Unseen-stream test set and detector v2 (Juan)
+- **Capture:** `auto_capture.py` on 4 streams for 15 min at 1 frame/s, deduplicated: 1,083 frames. Kryptology, sopheeon and legacy → training; edgerips held out as the test set.
+- **Labelling:** `prelabel.py` drafts with v1, then every non-trivial frame checked by eye. Auto-accept at conf ≥ 0.85 for training only (422 frames). Card backs found with the scanner's own BACK-* FAISS entries: 19 confident v1 drafts were backs, so auto-accept alone would have labelled them positive. Card backs and booster packs are labelled negative; slabs are boxed on the card inside the slab. Juan redrew 22 frames (18 slabs on the stand, where v1 draws nothing) in `review_labels.py`, after fixing its click offset and window size on high-DPI screens.
+- **Test set** (#1, #24): 321 edgerips frames, 275 with verified labels (259 positive, 16 negative), 46 hard frames apart, plus `presence.json` (present/absent marked by eye without model output). Bundle `pokescanner-data-test.zip`, `install_data.py --test`. **Bias:** the boxes are v1's own drafts, so box metrics on `labels/` favour v1 (mAP50-95 0.987); compare models with the frame-level rates on `presence.json`.
+- **Detector v2** (`models/card_detector_v2.pt`): fine-tuned from v1 on 852 frames (159 old + 693 new), fixed 100 epochs, same hyperparameters as `retrain_yolo.py`, val = the frozen 54-frame split. The scanner still loads `card_detector.pt` (v1).
+
+  | Test set (edgerips), conf 0.30 | v1 | v2 |
+  |---|---|---|
+  | Card found, 298 present frames | 99.0% | 94.6% |
+  | Clear frames (259) | 100% | 100% |
+  | Hard frames (39: blur, two cards, half hidden) | 92.3% | 59.0% |
+  | False trigger, 16 frames with no auction card | 10 | 1 |
+  | Frozen val mAP50-95 (54 frames, hand-drawn labels) | 0.989 | 0.990 |
+
+  v2 trades detections on blurry or in-motion frames for far fewer false triggers (card wall, packs, backs). Raw `YOLO.predict`, not `CardDetector.detect()` (no size/position filters); #9 measures the scanner path.
+- Still open on #1: `truth.csv` (card identity per frame) and slab test frames.
