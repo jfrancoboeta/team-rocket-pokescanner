@@ -6,8 +6,12 @@ from pathlib import Path
 from pokescanner.paths import PROJECT_ROOT, OUTPUT_DIR
 from pokescanner.app.startup import inject_card_backs
 
+# Phone photos (3024×4032) are downscaled to stream size: the OpenCV fallback's thresholds are in
+# pixels, and at full resolution it crops the artwork box of samples/IMG_2960.jpeg instead of the card.
+STREAM_MAX_SIDE = 1920
 
-def _run_demo_mode(encoder, searcher, price_db, card_detector):
+
+def _run_demo_mode(encoder, searcher, price_db, card_detector, fallback_detector=None):
     import cv2
 
     print("\n  ═══ DEMO MODE ═══")
@@ -28,8 +32,17 @@ def _run_demo_mode(encoder, searcher, price_db, card_detector):
             print(f"    ✗ Could not read image: {path}")
             continue
 
+        h, w = frame.shape[:2]
+        if max(h, w) > STREAM_MAX_SIDE:
+            scale = STREAM_MAX_SIDE / max(h, w)
+            frame = cv2.resize(frame, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA)
+
         pipeline_start = time.perf_counter()
         detections = card_detector.detect(frame)
+        via = ""
+        if not detections and fallback_detector is not None:
+            detections = fallback_detector.detect(frame)
+            via = " by OpenCV fallback"
 
         emb_full = encoder.encode(frame)
         matches_full = searcher.search(emb_full, top_k=5)
@@ -46,7 +59,7 @@ def _run_demo_mode(encoder, searcher, price_db, card_detector):
         pipeline_ms = (time.perf_counter() - pipeline_start) * 1000
 
         src = "CROP" if used_crop else "FULL"
-        print(f"\n    Detected {len(detections)} card(s) — using {src}")
+        print(f"\n    Detected {len(detections)} card(s){via} — using {src}")
         print(f"    Pipeline: {pipeline_ms:.1f}ms")
 
         for i, m in enumerate(matches):
@@ -95,6 +108,10 @@ def run_demo(settings: dict):
 
     yolo_path = PROJECT_ROOT / "models" / "card_detector.pt"
     card_detector = CardDetector(yolo_model_path=yolo_path if yolo_path.exists() else None)
+    # Demo only. The YOLO model was trained on stream frames (card ≤ 34% of the frame) and finds
+    # nothing in close-up photos like samples/*.jpeg (card ≈ 50%). The live scanner keeps YOLO alone
+    # because it was trained with negatives to stay quiet when no card is shown.
+    fallback_detector = CardDetector() if card_detector.yolo_model else None
 
     print(f"\n  All systems ready in {time.time() - start_load:.1f}s")
-    _run_demo_mode(encoder, searcher, price_db, card_detector)
+    _run_demo_mode(encoder, searcher, price_db, card_detector, fallback_detector)

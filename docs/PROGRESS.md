@@ -46,6 +46,14 @@ When all 3 accumulator passes agreed, the 0.585 confidence threshold was skipped
 ### 7. `faiss-gpu` → `faiss-cpu`
 There are no `faiss-gpu` pip wheels for Windows. The scanner already calls `FAISSSearch(use_gpu=False)`, and CPU search is fast enough.
 
+### 8. Making YOLO detect the close-up demo photos → OpenCV fallback in the demo only
+`card_detector.pt` finds no card in `samples/*.jpeg` (max confidence 0.015, threshold 0.30), so `--demo` used the full image and returned the wrong Vivillon printing. The card fills about half of these 3024×4032 phone photos, but at most 34% of the frame (median 12%) in the 143 labelled training frames in the data bundle. Tried on the three samples on 2026-12-17:
+- **Downscaling to stream size (1920 px)** before YOLO: no change (max confidence ≤ 0.03). YOLO letterboxes every input to imgsz 1024 anyway, so only the interpolation changes, not how much of the frame the card fills.
+- **Zooming out** (photo centred on a canvas 1.5–3× larger, so the card covers a stream-like share): YOLO fires, but only in a narrow band. ×2 after a 1280 px downscale finds all three cards, ×1.75 or ×2.25 already loses one, and after a 1920 px downscale no zoom finds all three. Too fragile to rely on.
+- **OpenCV fallback at full resolution**: crops the artwork box of `IMG_2960` and returns the wrong card (Hilda, JP, 0.724, which beats the full-image score).
+
+**Kept:** `app/demo.py` downscales inputs larger than 1920 px, and falls back to the OpenCV detector when YOLO finds nothing. The live scanner still uses YOLO alone: it was trained with negative frames so it stays quiet when no card is shown.
+
 ---
 
 ## Known issues / TODO
@@ -56,8 +64,10 @@ There are no `faiss-gpu` pip wheels for Windows. The scanner already calls `FAIS
 - **`estimate_price_for_grade`** may return `None` for obscure grades, with no fallback display.
 - **`AUTO_OCR_INTERVAL`** (30 s) is hard-coded; could move to `configs/settings.json`.
 - **Seller auto-OCR** is best-effort on a small top-left crop; F4 is the fallback.
-- **YOLO card detector** was trained mostly on English cards and may miss Japanese cards and promos.
+- **YOLO card detector** was trained mostly on English cards and may miss Japanese cards and promos. It also misses close-ups where the card fills more of the frame than in any training frame (> ~35%), such as `samples/*.jpeg`; the demo falls back to OpenCV for those (*Abandoned #8*).
 - **TRT engines** must be re-exported after every YOLO retrain, and per GPU.
+- **Card detector input size depends on TensorRT**: `export_trt.py` builds the card engine at 640 px, while `card_detector.pt` runs at its training size, 1024. Detections differ between machines with and without an engine: YOLO finds the card in `IMG_2959.jpeg` at 640 but not at 1024.
+- **OpenCV fallback drops a centred card at some image sizes**: `_detect_opencv` de-duplicates detections (80 px) before `detect()` removes contours larger than 75% of the frame. When the adaptive-threshold strategy returns a contour covering ~95% of the frame, that contour takes the frame centre and the real card is discarded as its duplicate. Seen on `IMG_2959.jpeg` at 1600 and 2240 px (found at 1280, 1920 and 2560). Skipping contours above 75% of the frame before de-duplicating finds it at every size tested. Not changed before the Phase 3 freeze, because the live scanner uses this code when YOLO can't load.
 
 ---
 
@@ -119,3 +129,15 @@ Turned the working folder into a collaborative GitHub repository (`repository/`)
 - **Data pipeline unit tests** (#8, `faisal/data-tests`): `tests/test_data_pipeline.py`. To make them testable without changing behaviour: `product_name()` / `product_card_number()` helpers in both downloaders, and `count_images()` in `audit_dataset.py`.
 - **README** (#6, #7, `faisal/readme-docs`): `## Dataset` and `## Modules and scripts` sections. Numbers from the bundle v2 audit (63,217 entries, 59,328 images), not the older 61,128 / 57,022.
 - Found while testing, not fixed: `build_db.py` reads `image_local_path` from the manifest, but the downloaders write `image_path`, so `cards.image_path` in the DB is empty. Harmless today because the overlay falls back to the manifest.
+
+### 2026-12-17: Demo detector check (Faisal)
+- **`--demo` check fixed** (`faisal/demo-detector`): on `samples/IMG_2959.jpeg` the demo printed `Detected 0 card(s) — using FULL` and the SM - Forbidden Light Vivillon (0.711), with the ME03 printing second (0.710). Cause and what was tried: *Abandoned #8*. `app/demo.py` now downscales inputs larger than 1920 px, falls back to the OpenCV detector when YOLO finds nothing, and says `by OpenCV fallback` when it does. `scanner.py` and `card_detector.py` are unchanged.
+- Demo results without a TensorRT engine (the same in either input order):
+
+  | Sample | Before (FULL) | After (CROP, OpenCV fallback) |
+  |---|---|---|
+  | `IMG_2959` | Vivillon (SM - Forbidden Light) 0.711 | **Vivillon (ME03: Perfect Order) 0.901** |
+  | `IMG_2958` | Aegislash (ME03) 0.808 | Aegislash (ME03) 0.835 |
+  | `IMG_2960` | Rosa's Encouragement, 30th Celebration Reverse Holo (Deck Exclusives) 0.715 | Rosa's Encouragement, Cosmos Holo (Prize Pack) 0.872. The ME03 printing is #4 (0.832): the variants share the artwork |
+
+- The old ≈0.871 in `CLAUDE.md` was most likely measured with a TensorRT engine. Running the `.pt` at the engine's 640 px makes YOLO detect `IMG_2959` (confidence 0.308, just above 0.30) and gives 0.888 with the old demo, 0.870 with the new one (YOLO's crop, no fallback). `CLAUDE.md` and `CONTRIBUTING.md` now give both numbers.
