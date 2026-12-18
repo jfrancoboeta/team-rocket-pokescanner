@@ -5,11 +5,30 @@
 PokéScanner watches a region of your screen where a Whatnot stream is playing, identifies the card (or graded slab) the seller is holding, and shows name, market price, graded prices and a **max-bid** in a browser overlay. It is built for 3-second sudden-death auctions, so everything runs locally on your GPU in well under a second.
 
 ```
-Screen (DXcam) → YOLO card detect → CLIP ViT-H-14 → FAISS top-5 → OCR verify
+Screen (DXcam) → YOLO card detect → CLIP ViT-H-14 → FAISS top-5 → (OCR verify on close calls)
               → SQLite (TCGPlayer) + PriceCharting (graded) → WebSocket → overlay
 ```
 
 > Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Every command: [docs/COMMANDS.md](docs/COMMANDS.md) · History & lessons: [docs/PROGRESS.md](docs/PROGRESS.md)
+
+---
+
+## Problem statement
+
+On Whatnot, sellers auction Pokémon cards live on a phone-camera stream. Many auctions are **sudden death**: once the timer starts, a buyer has about **3 seconds** to bid. To bid well they must know the exact printing, because lookalike cards differ hugely in price (in our tests a $0.18 2026 Vivillon and a $55.29 Southern Islands Butterfree were the #1 and #3 matches for the same photo). Existing tools don't fit: phone scanner apps (TCGplayer, Collectr) need the card in your own hands, and price guides need a manual search. Nothing identifies a card from someone else's compressed, cluttered live video within seconds.
+
+PokéScanner watches the stream on the buyer's own screen, finds the card being auctioned, identifies the exact printing among ~59,000 reference images, and shows its price and a recommended maximum bid before the timer runs out.
+
+## Objectives
+
+| Objective | Target | Measured (status) |
+|---|---|---|
+| Find the auction card in a stream frame and ignore display racks | High recall, few false alarms on frames with no auction card | Card detector mAP50 0.975 on its held-out frames ([configs/splits/](configs/splits/)); miss and false-alarm rates on the frozen splits and on new streams: see [Reproducing the results](#reproducing-the-results) |
+| Identify the exact printing | Correct top-1 card | Top-1 98.2% on undistorted catalog images, 46–93% under stream-like distortions ([results/robustness.md](results/robustness.md)) |
+| Fast enough for a 3-second auction | ≤ 100 ms from capture to overlay | Recognition steps: median 57.8 ms, p95 70.2 ms (was 167.5 / 295.8 ms) on the validation frames; live end-to-end: measured with `--log-latency` |
+| Price and max bid | Market price + `(price − shipping) × 0.82`, "no bid" below shipping | Implemented ([pokescanner/pricing/bidding.py](pokescanner/pricing/bidding.py), unit-tested) |
+| Graded slabs | Grading company, label type and grade, graded price | Slab label detector mAP50 0.989; company/label confident on 109 of 116 labelled slab frames, grade read on 98 of 116 |
+| Work on new streams, not just the ones we trained on | Metrics on frames from streams never used in training | New-stream test set: [#1](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/1) |
 
 ---
 
@@ -127,6 +146,7 @@ New card sets are **not** downloaded automatically; see [Updating cards](docs/CO
 | `py main.py --demo` | Identify cards from image files, e.g. `samples/IMG_2959.jpeg` |
 | `py main.py --slab-test` | Test slab label detection on image files |
 | `py main.py --test-slab-prices <image>` | Full slab pipeline: card ID + grade OCR + graded prices + population |
+| `py main.py --log-latency` | Live scanner that also logs per-stage and capture-to-overlay timings to `output/latency_*.csv` |
 
 ### Hotkeys (live mode)
 
@@ -344,7 +364,7 @@ Every step is a script, so the dataset can be rebuilt (it takes days because of 
 
 | Area | Issue |
 |---|---|
-| Recognition | Reprints that share the exact same scan (for example Japanese deck reprints, or holo and non-holo listings with one photo) can't be told apart from the image alone; the OCR card-number check has to settle them. They were the only misses on undistorted images in the robustness test (9 of 500). |
+| Recognition | Reprints that share the exact same scan (for example Japanese deck reprints, or holo and non-holo listings with one photo) can't be told apart from the image alone. They were the only misses on undistorted images in the robustness test (9 of 500). The OCR card-number check was meant to settle them, but at stream resolution it read no number on any of the 41 validation frames, so it is now off by default to save ~50 ms (`configs/settings.json` → `latency`). Reading the number reliably needs a higher-resolution crop. |
 | Recognition | Accuracy drops for small, blurred or rotated cards: top-1 is 46% for a card 50 px wide, 63% under heavy blur and 57% at 25° rotation. Trainer and Japanese cards are hit harder than Pokémon and English cards. See [results/robustness.md](results/robustness.md). |
 | Recognition | Under distortion, wrong matches score about as high as right ones, so a similarity threshold alone can't flag errors. |
 | Detection | The YOLO card detector was trained on English stream frames. It may miss Japanese cards, promos and photos taken outside a stream (it finds no card in the full-resolution phone photos in `samples/`). |
@@ -352,8 +372,40 @@ Every step is a script, so the dataset can be rebuilt (it takes days because of 
 | Data | `build_db.py` reads `image_local_path`, but the manifest uses `image_path`, so `cards.image_path` in the database is empty. The overlay falls back to the manifest. |
 | Pricing | PriceCharting rate-limits scraping (HTTP 403): graded prices show `Err` until the next scan. Graded variants are fetched for the top match only. |
 | Platform | Windows + NVIDIA GPU only (DXGI capture, CUDA). TensorRT engines must be re-exported per GPU and after every YOLO retrain. |
+| Detection | The TensorRT card engine runs at 640 px, the plain `.pt` model at 1024 px, so detections differ between machines with and without an engine. Evaluation results state which one was measured. |
+| Latency | The fast path skips the full-frame CLIP pass when the crop scores ≥ 0.70. On the validation frames the full frame never won, but a frame where the detector crops the wrong object could now be matched on the crop alone. |
 
 Developer-level TODOs are tracked in [docs/PROGRESS.md](docs/PROGRESS.md#known-issues--todo).
+
+---
+
+## Reproducing the results
+
+Every number in the report comes from a script. Install the data first (`.\setup.ps1`; add `-Training` for the detector frames).
+
+| Result | Command | Data | Output |
+|---|---|---|---|
+| Unit tests (no GPU, no data) | `pytest` | none | pass/fail; also runs in CI on every push |
+| Detector metrics from training (precision, recall, mAP50) | `py scripts/training/retrain_yolo.py` / `retrain_slab_yolo.py` | training bundle | `runs/obb/*/results.csv`; held-out frames listed in `configs/splits/` |
+| Detection and slab metrics on the frozen splits and new streams | added by [#9](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/9) and [#10](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/10) | training bundle (+ test bundle from #1) | `results/` |
+| Recognition robustness (blur, JPEG, rotation, perspective, low resolution, glare, brightness; EN/JP, Pokémon/Trainer) | `py scripts/eval/robustness.py` | core bundle | `results/robustness.md`, `.csv`, `_examples.jpg` |
+| Recognition-step latency, before vs after the fast path | `py scripts/eval/replay_latency.py` | core + training bundles | `results/replay_latency.json` |
+| End-to-end latency on a live stream | `py main.py --log-latency`, then `py scripts/eval/latency_report.py output/latency_*.csv --out results/latency.md` | core bundle + a live stream | `results/latency.md` |
+| Demo check | `py main.py --demo`, then `samples/IMG_2959.jpeg` | core bundle | Vivillon (ME03: Perfect Order) as #1 |
+
+GPU results were produced on an RTX 5090 Laptop (Windows 11, CUDA 12.8). Timings differ on other GPUs; accuracy should not.
+
+---
+
+## Team and contributions
+
+| Member | Area | Work (pull requests and issues) |
+|---|---|---|
+| **Faisal Riyaz** ([@FaisalSarang](https://github.com/FaisalSarang)) | Data and pricing | Card image and metadata downloaders, SQLite price database, product filter and dataset audit; Phase 3: recognition robustness test (#18), data pipeline unit tests (#17), README dataset and module sections (#19), demo detector fix (#20) |
+| **Vineeth Sakhamuru** ([@vineeth-sakhamuru](https://github.com/vineeth-sakhamuru)) | Slab grading and research | Slab label detector training, grade OCR and PriceCharting graded prices, literature survey and evaluation plan; Phase 3: grade-parser fixes (#15), max-bid module and tests (#16), evaluation module and results ([#9](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/9)–[#13](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/13)) |
+| **Juan Franco** ([@jfrancoboeta](https://github.com/jfrancoboeta)) | Recognition and system | YOLO + CLIP + FAISS pipeline, real-time scanner loop, WebSocket overlay, repository structure, setup and data bundles; Phase 3: latency logging and fast path (#21), new-stream test set ([#1](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/1)), README sections |
+
+Each change went through its own branch and pull request, so `git log` and the [closed pull requests](https://github.com/jfrancoboeta/team-rocket-pokescanner/pulls?q=is%3Apr+is%3Aclosed) show who did what. Phase 3 work is tracked in the [Phase 3 milestone](https://github.com/jfrancoboeta/team-rocket-pokescanner/milestone/1).
 
 ---
 
