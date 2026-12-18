@@ -37,6 +37,41 @@ def prefix(card_id: str) -> str:
     return card_id.split("-")[0]
 
 
+def count_images(manifest: dict, root: Path) -> dict:
+    """Count manifest entries whose image exists under root, overall and per source prefix."""
+    found = 0
+    missing = []
+    by_prefix_total   = defaultdict(int)
+    by_prefix_found   = defaultdict(int)
+    by_prefix_missing = defaultdict(int)
+
+    for card_id, info in manifest.items():
+        pfx = prefix(card_id)
+        by_prefix_total[pfx] += 1
+
+        img_path = info.get("image_path", "")
+        if img_path and (root / img_path).exists():
+            found += 1
+            by_prefix_found[pfx] += 1
+        else:
+            by_prefix_missing[pfx] += 1
+            missing.append({
+                "card_id": card_id,
+                "name":    info.get("name", ""),
+                "set":     info.get("set_name", ""),
+                "path":    img_path,
+            })
+
+    return {
+        "total": len(manifest),
+        "found": found,
+        "missing": missing,
+        "by_prefix_total": by_prefix_total,
+        "by_prefix_found": by_prefix_found,
+        "by_prefix_missing": by_prefix_missing,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--missing",         action="store_true", help="Print every missing card")
@@ -54,30 +89,13 @@ def main():
     with open(MANIFEST_PATH) as f:
         manifest = json.load(f)
 
-    total = len(manifest)
-    found = 0
-    missing = []
-
-    by_prefix_total   = defaultdict(int)
-    by_prefix_found   = defaultdict(int)
-    by_prefix_missing = defaultdict(int)
-
-    for card_id, info in manifest.items():
-        pfx = prefix(card_id)
-        by_prefix_total[pfx] += 1
-
-        img_path = info.get("image_path", "")
-        if img_path and (PROJECT_ROOT / img_path).exists():
-            found += 1
-            by_prefix_found[pfx] += 1
-        else:
-            by_prefix_missing[pfx] += 1
-            missing.append({
-                "card_id": card_id,
-                "name":    info.get("name", ""),
-                "set":     info.get("set_name", ""),
-                "path":    img_path,
-            })
+    counts = count_images(manifest, PROJECT_ROOT)
+    total = counts["total"]
+    found = counts["found"]
+    missing = counts["missing"]
+    by_prefix_total = counts["by_prefix_total"]
+    by_prefix_found = counts["by_prefix_found"]
+    by_prefix_missing = counts["by_prefix_missing"]
 
     print()
     print("╔══════════════════════════════════════════════════════╗")

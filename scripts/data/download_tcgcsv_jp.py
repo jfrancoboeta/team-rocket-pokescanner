@@ -62,6 +62,18 @@ def _is_product(name: str, card_number: str) -> bool:
         return True
     return False
 
+
+def product_name(product: dict) -> str:
+    """TCGCSV sometimes sends "cleanName": null, so .get() defaults don't apply."""
+    return product.get("cleanName") or product.get("name") or ""
+
+
+def product_card_number(product: dict) -> str:
+    for ext in product.get("extendedData", []):
+        if ext.get("name") == "Number":
+            return ext.get("value") or ""
+    return ""
+
 import sqlite3
 from pathlib import Path
 from datetime import datetime
@@ -238,17 +250,10 @@ def main():
 
         for product in products:
             pid = product["productId"]
-            # TCGCSV sometimes sends "cleanName": null, so .get() defaults don't apply
-            name = product.get("cleanName") or product.get("name") or ""
+            name = product_name(product)
             img_url = product.get("imageUrl", "")
             tcg_url = product.get("url", "")
-
-            # Extract card number
-            card_number = ""
-            for ext in product.get("extendedData", []):
-                if ext.get("name") == "Number":
-                    card_number = ext.get("value") or ""
-                    break
+            card_number = product_card_number(product)
 
             if not name or _is_product(name, card_number):
                 continue
