@@ -15,6 +15,8 @@ import torch
 import open_clip
 from PIL import Image
 
+from pokescanner.recognition.preprocess import downscale_for_clip
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
@@ -27,9 +29,13 @@ class CLIPEncoder:
         pretrained: str = "openai",
         use_tensorrt: bool = False,
         tensorrt_engine_path: Optional[Path] = None,
+        fast_resize: bool = False,
     ):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.use_tensorrt = use_tensorrt and self.device == "cuda"
+        # Live scanner only: area-downscale large frames before open_clip's slow PIL resize.
+        # Index builders keep the original preprocessing so the stored embeddings don't change.
+        self.fast_resize = fast_resize
 
         if self.use_tensorrt and tensorrt_engine_path and tensorrt_engine_path.exists():
             self._load_tensorrt(tensorrt_engine_path)
@@ -51,6 +57,8 @@ class CLIPEncoder:
 
         self.backend = "pytorch"
         self.embedding_dim = self.model.visual.output_dim
+        size = self.model.visual.image_size
+        self.input_size = size[0] if isinstance(size, (tuple, list)) else int(size)
 
     def _load_tensorrt(self, engine_path: Path):
         """Load TensorRT-compiled CLIP visual encoder."""
@@ -62,6 +70,7 @@ class CLIPEncoder:
             self.trt_model.load_state_dict(torch.load(str(engine_path)))
             self.backend = "tensorrt"
             self.embedding_dim = 512  # ViT-B/32 output dim
+            self.input_size = 224
 
             # Still need preprocess from open_clip
             _, _, self.preprocess = open_clip.create_model_and_transforms(
@@ -91,6 +100,9 @@ class CLIPEncoder:
         Preprocess a captured frame (numpy BGR array) for CLIP.
         Returns a batched tensor ready for encoding.
         """
+        if self.fast_resize:
+            image = downscale_for_clip(image, self.input_size)
+
         # Convert BGR (OpenCV) to RGB PIL
         if image.ndim == 3 and image.shape[2] == 3:
             rgb = image[:, :, ::-1]  # BGR → RGB

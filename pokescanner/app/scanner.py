@@ -6,13 +6,14 @@ import time
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 
-from pokescanner.paths import PROJECT_ROOT, CONFIGS_DIR
+from pokescanner.paths import PROJECT_ROOT, CONFIGS_DIR, OUTPUT_DIR
 from pokescanner.pricing.slab_prices import GRADE_NAMES
 from pokescanner.pricing.bidding import format_max_bid
 from pokescanner.app.startup import _warmup_yolo, inject_card_backs, check_and_refresh_prices
 
 
-def run_scanner(settings: dict, overlay_window: bool = False, overlay_flag: str | None = None):
+def run_scanner(settings: dict, overlay_window: bool = False, overlay_flag: str | None = None,
+                log_latency: bool = False):
     """
     Continuous live scanner — full-frame CLIP.
     """
@@ -29,9 +30,14 @@ def run_scanner(settings: dict, overlay_window: bool = False, overlay_flag: str 
     from pokescanner.overlay.server import OverlayServer, OverlayUpdate, OverlayCard
 
     clip_settings = settings.get("recognition", {})
+    # Latency fast path (configs/settings.json → "latency"); see docs/PROGRESS.md 2026-12-17
+    lat_cfg = settings.get("latency", {})
+    SKIP_FULL_FRAME_ABOVE = float(lat_cfg.get("skip_full_frame_above", 0.70))
+    OCR_MARGIN_BELOW = float(lat_cfg.get("ocr_margin_below", 0.0))
     encoder = CLIPEncoder(
         model_name=clip_settings.get("clip_model", "ViT-H-14"),
         pretrained=clip_settings.get("clip_pretrained", "laion2b_s32b_b79k"),
+        fast_resize=bool(lat_cfg.get("fast_resize", True)),
     )
     print(f"    ✓ CLIP encoder loaded ({encoder.backend})")
 
@@ -120,6 +126,14 @@ def run_scanner(settings: dict, overlay_window: bool = False, overlay_flag: str 
     overlay = OverlayServer(port=overlay_port)
     overlay.set_slab_lookup(slab_lookup)
     overlay.start()
+
+    latency_log = None
+    _lat_frame = [0]
+    if log_latency:
+        from pokescanner.app.latency import LatencyLog
+        latency_log = LatencyLog(OUTPUT_DIR / f"latency_{time.strftime('%Y%m%d_%H%M%S')}.csv")
+        overlay.on_rendered = latency_log.rendered
+        print(f"    ✓ Latency log: {latency_log.path}")
 
     load_time = time.time() - start_load
     print(f"\n  All systems ready in {load_time:.1f}s")
@@ -1222,9 +1236,16 @@ def run_scanner(settings: dict, overlay_window: bool = False, overlay_flag: str 
                     continue
 
                 pipeline_start = time.perf_counter()
+                _lt = None
+                if latency_log is not None:
+                    from pokescanner.app.latency import FrameTimer
+                    _lat_frame[0] += 1
+                    _lt = FrameTimer(_lat_frame[0])
 
                 # YOLO detect — now with strict 5-55% size filter
                 detections = card_detector.detect(frame)
+                if _lt:
+                    _lt.mark("detect")
 
                 # No card detected → tell overlay (only on transition from showing cards)
                 if not detections:
@@ -1244,24 +1265,47 @@ def run_scanner(settings: dict, overlay_window: bool = False, overlay_flag: str 
                 if detections and detections[0].cropped is not None:
                     if not _skip_quality and not _card_ok(detections[0].cropped):
                         continue  # blurry or card still moving — wait for a clean frame
+                    if _lt:
+                        _lt.skip()
                     emb_crop = encoder.encode(detections[0].cropped)
+                    if _lt:
+                        _lt.mark("encode_crop")
                     m_crop = searcher.search(emb_crop, top_k=5)
+                    if _lt:
+                        _lt.mark("search_crop")
                     if m_crop[0].score >= MIN_CONFIDENCE:
                         best_matches = m_crop
                         used = "CROP"
 
-                # Always try full frame too
-                emb_full = encoder.encode(frame)
-                m_full = searcher.search(emb_full, top_k=5)
+                # Full frame too, unless the crop is already confident: on all 41 frozen
+                # validation frames the full frame never beat a crop, and it costs ~65 ms.
+                if best_matches is None or best_matches[0].score < SKIP_FULL_FRAME_ABOVE:
+                    if _lt:
+                        _lt.skip()
+                    emb_full = encoder.encode(frame)
+                    if _lt:
+                        _lt.mark("encode_full")
+                    m_full = searcher.search(emb_full, top_k=5)
+                    if _lt:
+                        _lt.mark("search_full")
 
-                if best_matches is None or m_full[0].score > best_matches[0].score:
-                    best_matches = m_full
-                    used = "FULL"
+                    if best_matches is None or m_full[0].score > best_matches[0].score:
+                        best_matches = m_full
+                        used = "FULL"
 
                 # ── OCR card number verification ──
                 # If we have a crop, try to read the card number from bottom-left
-                if detections and detections[0].cropped is not None and best_matches:
+                # Only on close calls (top-1 vs top-2 margin): at stream resolution it read no
+                # number on any of the 41 validation frames, and it costs ~60 ms when it runs.
+                _margin = (best_matches[0].score - best_matches[1].score
+                           if best_matches and len(best_matches) > 1 else 1.0)
+                if (detections and detections[0].cropped is not None and best_matches
+                        and _margin < OCR_MARGIN_BELOW):
+                    if _lt:
+                        _lt.skip()
                     card_num, card_total = _ocr_card_number(detections[0].cropped)
+                    if _lt:
+                        _lt.mark("ocr")
                     if card_num:
                         # Check each top-5 match for number agreement
                         for i, m in enumerate(best_matches):
@@ -1326,6 +1370,9 @@ def run_scanner(settings: dict, overlay_window: bool = False, overlay_flag: str 
                             'passes': [],
                         }
                         _do_slab_pass(frame, detections)
+                    if _lt:
+                        _lt.path = used
+                        latency_log.finish(_lt, pushed=False)
                     continue  # same card — don't refresh overlay
 
                 _last_scan_ids[:] = top3_ids[:3]
@@ -1433,12 +1480,16 @@ def run_scanner(settings: dict, overlay_window: bool = False, overlay_flag: str 
                                                 False, my_scan_id, _cids, seq=1)
 
                 # ══ INSTANT PUSH — cards + slab loading tag rendered immediately ══
+                if _lt:
+                    _lt.path = used
+                    latency_log.finish(_lt, pushed=True)  # before the push, so the render reply finds it
                 overlay.push_update(OverlayUpdate(
                     matches=overlay_matches,
                     pipeline_ms=pipeline_ms,
                     timestamp=now,
                     shipping_cost=SHIPPING_COST,
                     seller_name=SELLER_NAME,
+                    frame_id=_lt.frame_id if _lt else 0,
                 ))
                 last_match_time = time.time()
 
@@ -1481,6 +1532,9 @@ def run_scanner(settings: dict, overlay_window: bool = False, overlay_flag: str 
             pass
         finally:
             camera.stop()
+            if latency_log is not None:
+                latency_log.close()
+                print(f"  Latency log: {latency_log.path} ({latency_log.rows_written} frames)")
             print(f"\n\n  Scanner stopped. {scan_count} cards scanned.")
 
     _overlay_proc = None

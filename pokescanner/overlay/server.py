@@ -47,6 +47,7 @@ class OverlayUpdate:
     status: str = "match"  # "match", "no_card", "card_back"
     shipping_cost: float = 1.00
     seller_name: str = ""
+    frame_id: int = 0  # > 0 asks the overlay to reply "rendered" (latency logging)
 
 
 class OverlayServer:
@@ -67,6 +68,7 @@ class OverlayServer:
         self.scan_paused: bool = False  # set True by overlay process when hidden
         self.seller_name: str = ""      # latest seller name from tab title
         self.browser_hwnd: int = 0      # HWND of the calibrated browser window
+        self.on_rendered = None         # callback(frame_id) when the overlay has painted an update
 
         self._setup_routes()
 
@@ -204,7 +206,14 @@ class OverlayServer:
                 if self._latest_update:
                     await ws.send_json(self._latest_update)
                 while True:
-                    await ws.receive_text()
+                    msg = await ws.receive_text()
+                    if self.on_rendered and msg.startswith("{"):
+                        try:
+                            ack = json.loads(msg)
+                            if ack.get("type") == "rendered":
+                                self.on_rendered(int(ack.get("frame_id", 0)))
+                        except (ValueError, TypeError):
+                            pass
             except WebSocketDisconnect:
                 pass
             finally:
@@ -240,6 +249,7 @@ class OverlayServer:
             "status": update.status,
             "shipping_cost": update.shipping_cost,
             "seller_name": update.seller_name,
+            "frame_id": update.frame_id,
         }
         self._latest_update = data
 
