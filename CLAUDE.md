@@ -26,7 +26,7 @@ scripts/{setup,data,cleaning,index,training}/
 ## Rules
 
 - **Progress reports go in `docs/PROGRESS.md`**: append a dated session entry at the end of each working session. When a plan changes, record what was tried and why it was dropped under *Approaches tried and abandoned*.
-- Don't change runtime behaviour as a side effect of refactors. Check with `py main.py --demo` on `samples/*.jpeg` (`IMG_2959.jpeg` → Vivillon, ME03, ≈0.871).
+- Don't change runtime behaviour as a side effect of refactors. Check with `py main.py --demo` on `samples/*.jpeg` (`IMG_2959.jpeg` → Vivillon, ME03, ≈0.901 by OpenCV fallback; ≈0.87 by YOLO with a TensorRT engine).
 - Resolve paths via `pokescanner.paths` / `PROJECT_ROOT`; manifest image paths are root-relative.
 - Scripts: `PROJECT_ROOT = Path(__file__).resolve().parents[2]`.
 - `ruff check .` and `pytest` must pass (CI).
