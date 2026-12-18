@@ -65,6 +65,18 @@ def is_product(name: str, card_number: str) -> bool:
         return True
     return False
 
+
+def product_name(product: dict) -> str:
+    """TCGCSV sometimes sends "cleanName": null, so .get() defaults don't apply."""
+    return product.get("cleanName") or product.get("name") or ""
+
+
+def product_card_number(product: dict) -> str:
+    for ext in product.get("extendedData", []):
+        if ext.get("name") == "Number":
+            return ext.get("value") or ""
+    return ""
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CARD_IMAGES_DIR = PROJECT_ROOT / "data" / "card_images"
 MANIFEST_PATH = PROJECT_ROOT / "data" / "card_manifest.json"
@@ -213,16 +225,10 @@ def main():
 
         for product in products:
             pid = product["productId"]
-            # TCGCSV sometimes sends "cleanName": null, so .get() defaults don't apply
-            name = product.get("cleanName") or product.get("name") or ""
+            name = product_name(product)
             img_url = product.get("imageUrl", "")
             tcg_url = product.get("url", "")
-
-            card_number = ""
-            for ext in product.get("extendedData", []):
-                if ext.get("name") == "Number":
-                    card_number = ext.get("value") or ""
-                    break
+            card_number = product_card_number(product)
 
             if not name or is_product(name, card_number):
                 continue
