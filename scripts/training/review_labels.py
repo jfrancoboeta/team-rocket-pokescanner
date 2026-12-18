@@ -33,7 +33,20 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.stdout.reconfigure(encoding="utf-8")
 
 WIN = "PokeScanner review"
-MAX_W, MAX_H = 1400, 900
+BAR_H, BAR_W = 80, 900
+
+
+def screen_fit() -> tuple:
+    """Largest frame size that fits the screen. DPI-aware so Windows display scaling
+    doesn't stretch the window and shift clicks away from the drawn image."""
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        user32 = ctypes.windll.user32
+        sw, sh = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    except (AttributeError, OSError):
+        sw, sh = 1920, 1080
+    return int(sw * 0.9), int(sh * 0.85) - BAR_H
 CORNER_COLORS = [(0, 255, 0), (255, 255, 0), (0, 165, 255), (255, 0, 255)]
 
 
@@ -98,13 +111,17 @@ def main():
         print(f"  Nothing left. Counts: {session.counts()}")
         return
 
+    max_w, max_h = screen_fit()
     cv2.namedWindow(WIN, cv2.WINDOW_AUTOSIZE)
+    cv2.moveWindow(WIN, 10, 10)
     clicks: list = []
-    view = {"scale": 1.0}
+    view = {"scale": 1.0, "dx": 0}
 
     def on_mouse(event, x, y, flags, param):
         if event == cv2.EVENT_LBUTTONDOWN and param["drawing"] and len(clicks) < 4:
-            clicks.append((x / view["scale"], y / view["scale"]))
+            x, y = x - view["dx"], y - BAR_H
+            if x >= 0 and y >= 0:
+                clicks.append((x / view["scale"], y / view["scale"]))
 
     mouse_state = {"drawing": False}
     cv2.setMouseCallback(WIN, on_mouse, mouse_state)
@@ -112,7 +129,7 @@ def main():
     def render(img, frame, idx, total):
         d = drafts[frame]
         h, w = img.shape[:2]
-        s = min(MAX_W / w, MAX_H / h, 1.0)
+        s = min(max_w / w, max_h / h)
         view["scale"] = s
         out = cv2.resize(img, (int(w * s), int(h * s)))
         if mouse_state["drawing"]:
@@ -134,11 +151,15 @@ def main():
             msg = "Enter=accept  N=no auction card  R=redraw  D=discard  B=back  Q=quit"
         else:
             msg = "Draft: NO CARD.  Enter=confirm negative  R=draw box  D=discard  B=back  Q=quit"
-        bar = np.full((64, out.shape[1], 3), 30, np.uint8)
+        # The bar is wider than a portrait frame; centre the frame under it (on_mouse subtracts dx and BAR_H).
+        width = max(out.shape[1], BAR_W)
+        view["dx"] = (width - out.shape[1]) // 2
+        canvas = np.full((BAR_H + out.shape[0], width, 3), 30, np.uint8)
+        canvas[BAR_H:, view["dx"]:view["dx"] + out.shape[1]] = out
         head = f"[{idx + 1}/{total}] {frame}" + ("   TEST SET: check every frame" if args.test else "")
-        cv2.putText(bar, head, (10, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
-        cv2.putText(bar, msg, (10, 52), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 1)
-        cv2.imshow(WIN, np.vstack([bar, out]))
+        cv2.putText(canvas, head, (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 1)
+        cv2.putText(canvas, msg, (10, 62), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 255), 1)
+        cv2.imshow(WIN, canvas)
 
     i = 0
     while 0 <= i < len(queue):

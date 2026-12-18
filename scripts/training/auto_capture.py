@@ -60,7 +60,11 @@ def select_regions(monitor: int) -> list:
     view = cv2.resize((shot * 0.6).astype(np.uint8), (int(w * scale), int(h * scale)))
     cv2.putText(view, "Draw a box over EACH stream video, ENTER after each, ESC when done",
                 (16, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 0), 2)
-    boxes = cv2.selectROIs("Select stream tiles", view, showCrosshair=True)
+    win = "Select stream tiles"
+    cv2.namedWindow(win, cv2.WINDOW_AUTOSIZE)
+    cv2.setWindowProperty(win, cv2.WND_PROP_TOPMOST, 1)  # otherwise it can open behind the browser
+    print("  A window opened: drag a box over each stream video, Enter after each, Esc when done")
+    boxes = cv2.selectROIs(win, view, showCrosshair=True)
     cv2.destroyAllWindows()
     regions = []
     for i, (x, y, bw, bh) in enumerate(boxes):
