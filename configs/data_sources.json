@@ -18,6 +18,15 @@
       "size_bytes": 617441100,
       "sha256": "b13fe737e0a50a3e4e844dcd993dcd3546e8c43f8992d897183421020613e989",
       "check": "data/train_labels"
+    },
+    "test": {
+      "file": "pokescanner-data-test.zip",
+      "description": "unseen-stream test set: 321 frames, labels, presence marks",
+      "required": false,
+      "url": "https://huggingface.co/datasets/team-rocket-pokescanner/pokescanner-data/resolve/main/pokescanner-data-test.zip",
+      "size_bytes": 30376169,
+      "sha256": "28ed7cfc97a908603b65958cc7b6f23570f70961198b405e2a58421e3904abb1",
+      "check": "data/test_unseen/labels"
     }
   }
 }
