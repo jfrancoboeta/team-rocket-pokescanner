@@ -150,7 +150,7 @@ Seller and shipping are also auto-detected every 30 s. Max bid = `(market − sh
 │   ├── app/                 Run modes: scanner (live loop), demo, slab_tests, roi, startup
 │   ├── detection/           YOLO OBB card detector
 │   ├── recognition/         CLIP encoder, card + slab FAISS search, slab OCR (EasyOCR)
-│   ├── pricing/             SQLite price DB, PriceCharting graded prices
+│   ├── pricing/             SQLite price DB, PriceCharting graded prices, max-bid formula
 │   ├── evaluation/          Offline evaluation helpers (recognition robustness)
 │   └── overlay/             FastAPI/WebSocket server, Qt overlay, static/overlay.html
 ├── scripts/
@@ -279,7 +279,8 @@ Every step is a script, so the dataset can be rebuilt (it takes days because of 
 | `recognition/slab_faiss_search.py` | Classifies a slab label crop into company + label type via its own small FAISS index |
 | `recognition/slab_ocr.py` | Reads the grade from a slab label with EasyOCR (CLAHE crop, 2× upscale retry) |
 | `pricing/price_db.py` | In-memory card + price lookup from SQLite; best-price rule (holofoil > normal > reverse holo) |
-| `pricing/slab_prices.py` | Graded prices and population from PriceCharting, with a 24 h cache; grade-name table |
+| `pricing/slab_prices.py` | Graded prices and population from PriceCharting, with a 24 h cache; grading-company and grade parsing from slab-label OCR text |
+| `pricing/bidding.py` | Max-bid formula `(market − shipping) × 0.82`, used for every price the overlay shows |
 | `overlay/server.py` | FastAPI + WebSocket server that pushes results to the browser overlay and serves card images |
 | `overlay/static/overlay.html` | The overlay UI (vanilla JS): card, prices, max bid, graded prices, pins |
 | `overlay/qt_overlay.py` | Optional transparent always-on-top PyQt6 window that follows the browser showing the stream |
@@ -333,6 +334,26 @@ Every step is a script, so the dataset can be rebuilt (it takes days because of 
 | `test_install_data.py` | Data bundle installer logic |
 | `test_data_pipeline.py` | Sealed-product filter, null-name handling, `build_db` rebuild safety, price lookup, audit counts |
 | `test_robustness.py` | Distortions, card-type classification, stratified sampling, accuracy summaries |
+| `test_bidding.py` | Max-bid formula: margin, shipping, no bid when the market price doesn't cover shipping |
+| `test_slab_company.py` | Grading-company detection from slab-label OCR text |
+| `test_slab_grades.py` | Grade parsing from slab-label OCR text, including misreads such as `cristine` (Pristine) and `l0` (10) |
+
+---
+
+## Known issues and limitations
+
+| Area | Issue |
+|---|---|
+| Recognition | Reprints that share the exact same scan (for example Japanese deck reprints, or holo and non-holo listings with one photo) can't be told apart from the image alone; the OCR card-number check has to settle them. They were the only misses on undistorted images in the robustness test (9 of 500). |
+| Recognition | Accuracy drops for small, blurred or rotated cards: top-1 is 46% for a card 50 px wide, 63% under heavy blur and 57% at 25° rotation. Trainer and Japanese cards are hit harder than Pokémon and English cards. See [results/robustness.md](results/robustness.md). |
+| Recognition | Under distortion, wrong matches score about as high as right ones, so a similarity threshold alone can't flag errors. |
+| Detection | The YOLO card detector was trained on English stream frames. It may miss Japanese cards, promos and photos taken outside a stream (it finds no card in the full-resolution phone photos in `samples/`). |
+| Data | 3,889 catalog entries have no image and can't be recognised. New sets are only recognised after `py scripts/update_all.py`. |
+| Data | `build_db.py` reads `image_local_path`, but the manifest uses `image_path`, so `cards.image_path` in the database is empty. The overlay falls back to the manifest. |
+| Pricing | PriceCharting rate-limits scraping (HTTP 403): graded prices show `Err` until the next scan. Graded variants are fetched for the top match only. |
+| Platform | Windows + NVIDIA GPU only (DXGI capture, CUDA). TensorRT engines must be re-exported per GPU and after every YOLO retrain. |
+
+Developer-level TODOs are tracked in [docs/PROGRESS.md](docs/PROGRESS.md#known-issues--todo).
 
 ---
 
