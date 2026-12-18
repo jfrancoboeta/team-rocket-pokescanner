@@ -453,6 +453,12 @@
             }
           } else {
             renderFull(data);
+            // Latency logging: tell the scanner once this update has actually been painted
+            if (data.frame_id) {
+              requestAnimationFrame(() => requestAnimationFrame(() => {
+                if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type: 'rendered', frame_id: data.frame_id}));
+              }));
+            }
           }
         } catch (e) { console.error('[PokeScanner] Parse error:', e); }
       };
