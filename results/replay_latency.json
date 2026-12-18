@@ -1,0 +1,58 @@
+{
+  "frames": 41,
+  "settings": {
+    "_help": "Live-loop fast path. skip_full_frame_above: skip the full-frame CLIP pass when the crop match scores at least this (1.01 = always run it). ocr_margin_below: run card-number OCR only when top-1 beats top-2 by less than this (0 = never, 1 = always). fast_resize: area-downscale frames before CLIP preprocessing.",
+    "skip_full_frame_above": 0.7,
+    "ocr_margin_below": 0.0,
+    "fast_resize": true
+  },
+  "old": {
+    "median_total_ms": 167.50150000007125,
+    "p95_total_ms": 295.815000001312,
+    "stages": {
+      "detect": {
+        "runs": 41,
+        "median_ms": 28.28840000074706
+      },
+      "encode_crop": {
+        "runs": 41,
+        "median_ms": 22.274200000538258
+      },
+      "encode_full": {
+        "runs": 41,
+        "median_ms": 53.03499999718042
+      },
+      "ocr": {
+        "runs": 41,
+        "median_ms": 43.682700001227204
+      },
+      "search_crop": {
+        "runs": 41,
+        "median_ms": 7.0421000018541235
+      },
+      "search_full": {
+        "runs": 41,
+        "median_ms": 6.876900002680486
+      }
+    }
+  },
+  "new": {
+    "median_total_ms": 57.776199999352684,
+    "p95_total_ms": 70.20239999474143,
+    "stages": {
+      "detect": {
+        "runs": 41,
+        "median_ms": 27.299900000798516
+      },
+      "encode_crop": {
+        "runs": 41,
+        "median_ms": 23.10850000139908
+      },
+      "search_crop": {
+        "runs": 41,
+        "median_ms": 6.921299998793984
+      }
+    }
+  },
+  "same_top1": 41
+}

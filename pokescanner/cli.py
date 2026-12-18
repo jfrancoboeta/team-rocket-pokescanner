@@ -42,6 +42,8 @@ def main():
     parser.add_argument("--overlay-brave",   action="store_true", help="Overlay: calibrate + track Brave only")
     parser.add_argument("--overlay-opera",   action="store_true", help="Overlay: calibrate + track Opera only")
     parser.add_argument("--monitor", type=int, default=0)
+    parser.add_argument("--log-latency", action="store_true",
+                        help="Write per-frame stage + capture-to-overlay timings to output/latency_*.csv")
     args = parser.parse_args()
 
     print()
@@ -88,4 +90,5 @@ def main():
         )
         run_scanner(settings,
                     overlay_window=args.overlay or _overlay_flag is not None,
-                    overlay_flag=_overlay_flag)
+                    overlay_flag=_overlay_flag,
+                    log_latency=args.log_latency)

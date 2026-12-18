@@ -301,3 +301,19 @@ ruff check .                                     # CI lint gate
 ```
 
 Debug crops are written to `output/debug/`, `output/slab_debug/`, `output/slab_price_debug/`.
+
+---
+
+## 10. Latency
+
+```powershell
+py main.py --log-latency                                   # live scan, one CSV row per frame → output/latency_<time>.csv
+py scripts/eval/latency_report.py output/latency_*.csv     # median / p95 per stage and end to end, share under 100 ms
+py scripts/eval/latency_report.py before.csv --compare after.csv --out results/latency.md
+py scripts/eval/replay_latency.py                          # offline before/after of the recognition steps on the frozen val frames
+```
+
+- **End-to-end** = frame grabbed → overlay has painted the update (the overlay replies `rendered` over the WebSocket). Only frames that change the overlay have it; every processed frame has the **pipeline** time and the per-stage times.
+- The fast path lives in `configs/settings.json` → `latency`: `skip_full_frame_above` (skip the full-frame CLIP pass when the crop scores at least this; `1.01` = always run it, the old behaviour), `ocr_margin_below` (run card-number OCR only when top-1 beats top-2 by less than this; `0` = never, `1` = always, the old behaviour), `fast_resize` (area-downscale frames before CLIP's preprocessing).
+- To measure the old behaviour for a before/after comparison: set `1.01`, `1`, `false`, run `--log-latency`, then restore.
+
