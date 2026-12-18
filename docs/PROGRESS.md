@@ -161,3 +161,5 @@ Turned the working folder into a collaborative GitHub repository (`repository/`)
 
   v2 trades detections on blurry or in-motion frames for far fewer false triggers (card wall, packs, backs). Raw `YOLO.predict`, not `CardDetector.detect()` (no size/position filters); #9 measures the scanner path.
 - Still open on #1: `truth.csv` (card identity per frame) and slab test frames.
+- **Live latency** (#26): 22 minutes on a Whatnot stream with `--overlay-chrome --log-latency` (TensorRT card engine). Capture → overlay painted: median 152.4 ms, p95 210.3 ms over 64 overlay updates, so the 100 ms budget is met offline (57.8 ms recognition steps) but not live. Detect 47.9 ms and crop encode 44.6 ms, about 2× the offline replay, because the GPU also decodes and renders the stream in Chrome. Raw log in `results/latency_live_20261218.csv`.
+- Closed #1 (without `truth.csv` and slab test frames), #2 and #3 (target not met live, documented).
