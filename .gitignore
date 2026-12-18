@@ -40,6 +40,8 @@ data/slab_training/
 data/yolo_real_dataset/
 data/slab_real_dataset/
 data/yolo_dataset/
+data/yolo_v*_dataset/
+data/test_unseen/
 data/slab_labels/unsorted/
 
 # ── Models ──────────────────────────────────────────────
