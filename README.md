@@ -150,22 +150,210 @@ Seller and shipping are also auto-detected every 30 s. Max bid = `(market − sh
 │   ├── app/                 Run modes: scanner (live loop), demo, slab_tests, roi, startup
 │   ├── detection/           YOLO OBB card detector
 │   ├── recognition/         CLIP encoder, card + slab FAISS search, slab OCR (EasyOCR)
-│   ├── pricing/             SQLite price DB, PriceCharting graded prices
+│   ├── pricing/             SQLite price DB, PriceCharting graded prices, max-bid formula
+│   ├── evaluation/          Offline evaluation helpers (recognition robustness)
 │   └── overlay/             FastAPI/WebSocket server, Qt overlay, static/overlay.html
 ├── scripts/
 │   ├── setup/               check_setup, install_data, make_data_bundle
 │   ├── data/                Card downloads, price fetchers, DB builder, PriceCharting mapping
 │   ├── cleaning/            Dataset audit + cleanup / manual review tools
 │   ├── index/               CLIP embeddings + FAISS index builders (cards, slabs)
+│   ├── eval/                Evaluation scripts (robustness test)
 │   └── training/            Frame collection, annotation, YOLO retraining, TensorRT export
-├── configs/                 settings.json, roi.example.json, streamer_profiles/
+├── configs/                 settings.json, roi.example.json, streamer_profiles/, splits/ (frozen val frames)
 ├── models/                  card_detector.pt, slab_detector.pt (+ local .engine files)
 ├── data/                    Committed: slab labels/logos/embeddings, card backs. Rest: data bundle
 ├── samples/                 Example stream screenshots for --demo
+├── results/                 Evaluation results (tables, per-image CSVs, figures)
 ├── output/                  Debug crops written by demo/test modes (git-ignored)
 ├── docs/                    Architecture, command reference, progress log
-└── tests/                   GPU-free smoke tests (run in CI)
+└── tests/                   GPU-free unit + smoke tests (run in CI)
 ```
+
+---
+
+## Dataset
+
+### Where it is and how to get access
+
+The data is too large for git (~7 GB, 60k+ files), so it is published as two zip bundles in a **private Hugging Face dataset**: [`team-rocket-pokescanner/pokescanner-data`](https://huggingface.co/datasets/team-rocket-pokescanner/pokescanner-data).
+
+1. Create a Hugging Face account and ask the org admin ([@jfrancoboeta](https://github.com/jfrancoboeta)) for an invite to the [team-rocket-pokescanner](https://huggingface.co/team-rocket-pokescanner) organization. The course instructor has read access through the same organization.
+2. Create a **Read** token at https://huggingface.co/settings/tokens.
+3. Run `.\setup.ps1` (or `py scripts/setup/install_data.py --training`). It asks for the token once, downloads the bundles, checks size + SHA-256 against [`configs/data_sources.json`](configs/data_sources.json) and extracts them into `data/`. Already have the zips? `py scripts/setup/install_data.py path\to\pokescanner-data-core.zip path\to\pokescanner-data-training.zip`.
+
+| Bundle | Zip size | Required | Contents |
+|---|---:|---|---|
+| `pokescanner-data-core.zip` | 7.4 GB | yes | card catalog, card images, CLIP embeddings + FAISS index, SQLite price DB, TCGplayer + PriceCharting mappings |
+| `pokescanner-data-training.zip` | 0.6 GB | no | hand-labelled stream frames for the two YOLO detectors |
+
+Small, hand-made data lives in git: slab label crops (`data/slab_labels/`), slab embeddings, grading-company logos, card backs, the frozen validation splits (`configs/splits/`).
+
+### Contents
+
+Numbers from `py scripts/cleaning/audit_dataset.py` on data bundle v2:
+
+| | Count |
+|---|---:|
+| Catalog entries (`card_manifest.json`) | 63,217 |
+| … English (TCGplayer, `en-tcg-*`) | 29,538 |
+| … Japanese (TCGplayer Japan, `jp-tcg-*`) | 30,562 |
+| … PriceCharting extras (`pc-*`: promos, Topps, Korean, …) | 3,116 |
+| Entries with an image on disk = cards in the search index | 59,328 (93.8%) |
+| CLIP embeddings (ViT-H-14, 1024-d) | 59,328 |
+| Price records in `pokescanner.db` | 78,855 |
+| Cards mapped to PriceCharting (graded prices) | 36,562 |
+| Card-detector frames (training bundle) | 213: 143 with a card, 70 negatives |
+| Slab-detector frames (training bundle) | 192: 117 with a slab label, 75 negatives |
+| Slab label crops (in git) | 121 in 9 classes (PSA 38, CGC 56, BGS 21, SGC 3, TAG 3) |
+
+The 3,889 entries without an image (images that could not be downloaded) stay in the manifest for price lookups but are not in the search index, so they cannot be recognised.
+
+### Folder structure after install
+
+```
+data/
+├── card_manifest.json        card_id → name, set_id, set_name, local_id (card number), series,
+│                             rarity, category, image_path (repo-relative), image_base_url, language
+├── card_images/              one folder per set (840), e.g. card_images/en-SV08_Surging_Sparks/<productId>.jpg
+├── embeddings/
+│   ├── clip_embeddings.npy   59,328 × 1024 float32, L2-normalised
+│   ├── faiss_index.bin       IndexFlatIP (inner product = cosine similarity)
+│   ├── card_id_index.json    row i of the index → card_id
+│   └── model_info.json       CLIP model, pretrained tag, build date
+├── prices/
+│   ├── pokescanner.db        SQLite: cards, prices (per variant), tcgplayer_links
+│   ├── tcgcsv_mapping.json   card_id → TCGplayer productId, groupId, URL
+│   ├── pricecharting_mapping.json / unmapped_pricecharting.json   graded-price IDs
+│   ├── slab_price_cache.json 24 h cache of graded prices
+│   └── pc_blocklist.json     (git) bad PriceCharting matches
+├── train_frames/, train_labels/     card detector: stream frames + YOLO-OBB labels   (training bundle)
+├── slab_training/frames/, labels/   slab-label detector: frames + YOLO-OBB labels    (training bundle)
+├── slab_labels/<COMPANY>/<label_type>/   (git) hand-sorted slab label crops
+├── slab_manifest.json, slab_embeddings/  (git) slab classes + their CLIP index
+├── slab_logos/, card_backs/              (git) overlay logos; card backs injected as "not a card"
+configs/splits/card_detector_val.txt, slab_detector_val.txt   (git) frozen validation frames
+```
+
+### Sources and preprocessing
+
+Every step is a script, so the dataset can be rebuilt (it takes days because of rate limits, hence the bundle). Full commands: [docs/COMMANDS.md](docs/COMMANDS.md); file-by-file provenance: [docs/ARCHITECTURE.md § Data files](docs/ARCHITECTURE.md#data-files).
+
+1. **Download the catalog** from [TCGCSV](https://tcgcsv.com), a free daily mirror of TCGplayer: category 3 (English) with `download_all_en.py` and category 85 (Pokémon Japan) with `download_tcgcsv_jp.py`. Images are requested at 600×825 px. Gaps (promos, Topps, Korean, Japanese exclusives) are filled from [PriceCharting](https://www.pricecharting.com) by `download_pricecharting_extras.py`.
+2. **Filter out sealed products.** TCGplayer lists booster boxes, tins, blisters, etc. next to cards. `is_product()` keeps anything with a card number and drops entries whose name contains a product keyword (`box`, `tin`, `blister`, `collection`, …, but not "box topper"). `clean_tcg_products.py` removed 2,959 products from earlier downloads; `clean_pc_images.py` / `review_pc_images.py` remove non-card PriceCharting images (keyword filter + manual review).
+3. **Prices**: `build_db.py` builds the SQLite DB from the manifest; `fetch_tcgcsv_prices.py` adds TCGplayer market prices per variant (normal, holofoil, reverse holo, …) and refreshes daily. `build_pricecharting_map.py` + `fix_mapping.py` link cards to PriceCharting for graded (PSA/CGC/BGS) prices.
+4. **Feature extraction**: `build_embeddings.py` encodes every image with CLIP ViT-H-14 (`laion2b_s32b_b79k`; open_clip preprocessing: resize to 224 px, centre crop, normalise; fp16 on GPU), L2-normalises, and builds a flat inner-product FAISS index. `build_slab_embeddings.py` does the same for slab label crops.
+5. **Detector training data**: `collect_frames.py` / `collect_slab_frames.py` grab frames from live Whatnot streams with a hotkey. `annotate_frames.py` / `annotate_slab_frames.py` are 4-corner click tools that save YOLO-OBB labels (`class x1 y1 x2 y2 x3 y3 x4 y4`, normalised). Frames without an auction card are skipped in the tool and used as **negatives** (no label file), so the detector learns to stay quiet.
+6. **Splits**: `retrain_yolo.py` / `retrain_slab_yolo.py` shuffle all frames with `random.seed(42)` and hold out 20% for validation. The exact held-out frames are frozen in `configs/splits/` (card: 54 frames, 41 positive / 13 negative; slab: 69 frames, 39 / 30) so evaluation never touches training frames.
+7. **Packaging**: `make_data_bundle.py` zips the data and records size + SHA-256 in `configs/data_sources.json`.
+
+---
+
+## Modules and scripts
+
+### Mapped to the project stages
+
+| Stage | Code |
+|---|---|
+| **Data loading** | `scripts/data/` (TCGCSV + PriceCharting downloaders, price fetchers, DB builder), `scripts/setup/install_data.py`, `pokescanner/pricing/price_db.py` (loads the DB into RAM), live screen capture in `pokescanner/app/scanner.py` |
+| **Preprocessing** | `scripts/cleaning/` (product filter, image cleanup, audit); at runtime: oriented crop + perspective warp of the detected card in `pokescanner/detection/card_detector.py`, CLAHE + upscale for OCR in `pokescanner/recognition/slab_ocr.py` |
+| **Feature extraction** | `pokescanner/recognition/clip_encoder.py` (CLIP ViT-H-14 image embeddings), `scripts/index/` (embedding + FAISS index builders) |
+| **Model definition** | YOLOv8n-OBB detectors (`models/card_detector.pt`, `models/slab_detector.pt`, from `yolov8n-obb.pt` in `scripts/training/retrain_*.py`); CLIP model chosen in `configs/settings.json`; nearest-neighbour matchers `pokescanner/recognition/faiss_search.py`, `slab_faiss_search.py` |
+| **Model training** | `scripts/training/` (frame collection, annotation, YOLO fine-tuning, TensorRT export) |
+| **Evaluation and testing** | `pokescanner/evaluation/` + `scripts/eval/` (recognition robustness, detection metrics), `tests/` (pytest, runs in CI), `pokescanner/app/demo.py` and `slab_tests.py` (manual checks on images) |
+
+### `pokescanner/` (runtime package)
+
+| Module | What it does |
+|---|---|
+| `cli.py` | Parses command-line flags and starts the chosen run mode; `main.py` is a shim that calls it |
+| `paths.py` | Canonical paths (`PROJECT_ROOT`, `DATA_DIR`, `MODELS_DIR`, …); everything resolves from the repo root |
+| `app/scanner.py` | Live loop: DXcam capture → YOLO card/slab detection → CLIP + FAISS → OCR verify → prices → overlay |
+| `app/startup.py` | Shared start-up: settings, data checks, model warm-up, card-back injection, background price refresh |
+| `app/demo.py` | `--demo`: recognise cards in image files (e.g. `samples/`) |
+| `app/slab_tests.py` | `--slab-test`, `--test-slab-prices`: slab label detection, grade OCR and graded prices on images |
+| `app/roi.py` | `--select-roi`: draw the capture region over the stream |
+| `detection/card_detector.py` | Finds every card in a frame (YOLO-OBB, OpenCV contour fallback), picks the auction card, returns its perspective-corrected crop |
+| `recognition/clip_encoder.py` | Loads CLIP (open_clip, fp16 on GPU), encodes images to L2-normalised embeddings |
+| `recognition/faiss_search.py` | Top-k cosine-similarity search over the card index |
+| `recognition/slab_faiss_search.py` | Classifies a slab label crop into company + label type via its own small FAISS index |
+| `recognition/slab_ocr.py` | Reads the grade from a slab label with EasyOCR (CLAHE crop, 2× upscale retry) |
+| `pricing/price_db.py` | In-memory card + price lookup from SQLite; best-price rule (holofoil > normal > reverse holo) |
+| `pricing/slab_prices.py` | Graded prices and population from PriceCharting, with a 24 h cache; grading-company and grade parsing from slab-label OCR text |
+| `pricing/bidding.py` | Max-bid formula `(market − shipping) × 0.82`, used for every price the overlay shows |
+| `overlay/server.py` | FastAPI + WebSocket server that pushes results to the browser overlay and serves card images |
+| `overlay/static/overlay.html` | The overlay UI (vanilla JS): card, prices, max bid, graded prices, pins |
+| `overlay/qt_overlay.py` | Optional transparent always-on-top PyQt6 window that follows the browser showing the stream |
+| `evaluation/robustness.py` | Image distortions, card-type classification, stratified sampling and accuracy summaries for the robustness test |
+
+### `scripts/`
+
+| Script | What it does |
+|---|---|
+| `update_all.py` | One command for maintenance: new sets → product cleanup → DB → prices → re-index (only if the catalog changed) → audit |
+| **setup/** | |
+| `check_setup.py` | Setup doctor: checks Python, packages, GPU, data and models; changes nothing |
+| `install_data.py` | Downloads (or takes local) data bundles, verifies SHA-256, extracts into `data/` |
+| `make_data_bundle.py` | Maintainers: zips the data into bundles and records size + checksum |
+| **data/** | |
+| `download_all_en.py` | Downloads every English card (names, numbers, 600×825 images, URLs) from TCGCSV, filtering sealed products |
+| `download_tcgcsv_jp.py` | Same for TCGplayer's Pokémon Japan category |
+| `download_pricecharting_extras.py` | Adds cards missing from TCGplayer (promos, Topps, Korean, …) from PriceCharting |
+| `build_db.py` | Builds the SQLite card/price DB from the manifest (`--rebuild` wipes prices) |
+| `fetch_tcgcsv_prices.py` | Builds the card ↔ TCGplayer product mapping and fetches daily market prices |
+| `refresh_prices.py` | Supplementary prices from the TCGdex API for cards TCGCSV doesn't cover |
+| `build_pricecharting_map.py` | Scrapes PriceCharting to map TCGplayer products to PriceCharting IDs (graded prices) |
+| `fix_mapping.py` | One-off cleanup of self-pointing entries left by an old scraper bug in that mapping |
+| **cleaning/** | |
+| `audit_dataset.py` | Counts catalog entries and images by source; lists missing images and PriceCharting gaps |
+| `clean_tcg_products.py` | Finds and removes sealed products that slipped into the EN/JP catalog |
+| `clean_pc_images.py` | Removes non-card PriceCharting images (name/set keyword filter) and re-crops scans where the card doesn't fill the image |
+| `review_pc_images.py` | YOLO triage + keyboard tool to approve/reject PriceCharting images by hand |
+| `reset_pc_images.py` | Deletes all PriceCharting extras so they can be re-downloaded with new filters |
+| **index/** | |
+| `build_embeddings.py` | CLIP embeddings for every card image + FAISS index (`data/embeddings/`) |
+| `build_slab_embeddings.py` | CLIP embeddings + FAISS index for the slab label crops |
+| **training/** | |
+| `collect_frames.py` | Captures stream frames with a hotkey for card-detector training |
+| `annotate_frames.py` | 4-corner click tool: YOLO-OBB labels for the auction card; skip = negative |
+| `retrain_yolo.py` | Builds the train/val split (seed 42, 20%) and fine-tunes the YOLOv8n-OBB card detector |
+| `collect_slab_frames.py` | Captures stream frames for slab-detector training |
+| `annotate_slab_frames.py` | 4-corner tool for slab labels |
+| `retrain_slab_yolo.py` | Same as `retrain_yolo.py` for the slab label detector |
+| `crop_slab_labels.py` | Runs the slab detector on training frames and saves label crops for sorting into `data/slab_labels/` |
+| `export_trt.py` | Compiles the YOLO models to TensorRT engines (optional speed-up, GPU-specific) |
+| **eval/** | |
+| `robustness.py` | Recognition robustness: top-1/top-5 accuracy of CLIP + FAISS under blur, JPEG, rotation, perspective, low resolution, glare and brightness, split by EN/JP and Pokémon/Trainer → `results/robustness.md` |
+
+### `tests/`
+
+| File | What it covers |
+|---|---|
+| `test_structure.py` | Repo layout, path contract, config files |
+| `test_modules.py` | Package imports, settings, overlay payload + server, lazy imports |
+| `test_install_data.py` | Data bundle installer logic |
+| `test_data_pipeline.py` | Sealed-product filter, null-name handling, `build_db` rebuild safety, price lookup, audit counts |
+| `test_robustness.py` | Distortions, card-type classification, stratified sampling, accuracy summaries |
+| `test_bidding.py` | Max-bid formula: margin, shipping, no bid when the market price doesn't cover shipping |
+| `test_slab_company.py` | Grading-company detection from slab-label OCR text |
+| `test_slab_grades.py` | Grade parsing from slab-label OCR text, including misreads such as `cristine` (Pristine) and `l0` (10) |
+
+---
+
+## Known issues and limitations
+
+| Area | Issue |
+|---|---|
+| Recognition | Reprints that share the exact same scan (for example Japanese deck reprints, or holo and non-holo listings with one photo) can't be told apart from the image alone; the OCR card-number check has to settle them. They were the only misses on undistorted images in the robustness test (9 of 500). |
+| Recognition | Accuracy drops for small, blurred or rotated cards: top-1 is 46% for a card 50 px wide, 63% under heavy blur and 57% at 25° rotation. Trainer and Japanese cards are hit harder than Pokémon and English cards. See [results/robustness.md](results/robustness.md). |
+| Recognition | Under distortion, wrong matches score about as high as right ones, so a similarity threshold alone can't flag errors. |
+| Detection | The YOLO card detector was trained on English stream frames. It may miss Japanese cards, promos and photos taken outside a stream (it finds no card in the full-resolution phone photos in `samples/`). |
+| Data | 3,889 catalog entries have no image and can't be recognised. New sets are only recognised after `py scripts/update_all.py`. |
+| Data | `build_db.py` reads `image_local_path`, but the manifest uses `image_path`, so `cards.image_path` in the database is empty. The overlay falls back to the manifest. |
+| Pricing | PriceCharting rate-limits scraping (HTTP 403): graded prices show `Err` until the next scan. Graded variants are fetched for the top match only. |
+| Platform | Windows + NVIDIA GPU only (DXGI capture, CUDA). TensorRT engines must be re-exported per GPU and after every YOLO retrain. |
+
+Developer-level TODOs are tracked in [docs/PROGRESS.md](docs/PROGRESS.md#known-issues--todo).
 
 ---
 
