@@ -125,8 +125,8 @@ _HALF_GRADE_MAP = {
     "95": "9.5", "85": "8.5", "75": "7.5", "65": "6.5", "55": "5.5",
 }
 
-# Common single-character misreads for 10
-_TEN_TYPOS = {"IO", "l0", "1O", "lO", "I0", "1o", "lo"}
+# Common single-character misreads for 10 (compared after .upper(), so l0/lO → L0)
+_TEN_TYPOS = {"IO", "L0", "1O", "I0"}
 
 _VALID_GRADES = {"10", "9.5", "9", "8.5", "8", "7.5", "7", "6.5", "6", "5.5", "5", "4", "3", "2", "1.5", "1"}
 
@@ -144,6 +144,36 @@ def _normalize_grade_text(raw: str) -> str:
     # "9.S" or "9.s" → "9.5"  (S misread as 5)
     t = re.sub(r'^(\d)\.[Ss]$', r'\1.5', t)
     return t
+
+
+def _edit_distance(a: str, b: str) -> int:
+    """Levenshtein distance between two strings."""
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def _has_word(text: str, word: str, max_dist: int = 0) -> bool:
+    """True if text contains word (lowercase, no spaces), ignoring case.
+
+    Spaces and punctuation are ignored, so OCR that runs words together still
+    matches ('PRISTINE10', 'BLACK LABEL' for 'blacklabel'). With max_dist > 0, one
+    OCR word, or two neighbouring words joined, may also be up to max_dist edits off
+    ('cristine', 'BLACK LABEI'). Keep max_dist for long words only: one edit on
+    MINT or GEM matches unrelated text.
+    """
+    t = text.lower()
+    if word in re.sub(r'[^a-z0-9]', '', t):
+        return True
+    if max_dist <= 0:
+        return False
+    words = re.findall(r'[a-z0-9]+', t)
+    pieces = words + [a + b for a, b in zip(words, words[1:])]
+    return any(_edit_distance(w, word) <= max_dist for w in pieces)
 
 
 def _parse_grade_token(token: str) -> Optional[str]:
@@ -224,9 +254,11 @@ def _keyword_grade(t_upper: str, co: str) -> Optional[str]:
     Used as both the non-PSA fallback (when no numeric token found) and as a
     tiebreaker when multiple numeric tokens are present (OCR artifacts).
     """
+    if co in ("CGC", "BGS") and _has_word(t_upper, "pristine", 1):       return "10"
     if re.search(r'GEM\s*M(?:INT|T)', t_upper):
         return "9.5" if co == "BGS" else "10"
-    if re.search(r'NM\s*[-–]\s*MT', t_upper):                              return "8"
+    if re.search(r'NM\s*[-–/]\s*M(?:IN)?T\s*[+＋]', t_upper):              return "8.5"
+    if re.search(r'NM\s*[-–/]\s*M(?:IN)?T', t_upper):                      return "8"
     if re.search(r'NEAR\s+MINT', t_upper):                                  return "7"
     if re.search(r'(?<!\w)MINT\s*[+＋]|(?<!\w)MINT\s*PLUS', t_upper):     return "9.5"
     if re.search(r'\bMINT\b', t_upper):                                     return "9"
@@ -627,14 +659,16 @@ class SlabPriceLookup:
         return None
 
     def detect_special_grade(self, text: str, company: str) -> Optional[str]:
-        """Detect special grade variants like BGS Black Label or CGC Pristine."""
-        text_lower = text.lower()
+        """Detect special grade variants like BGS Black Label or CGC Pristine.
 
+        Both tolerate one OCR edit ('cristine', 'BLACK LABEI'). BGS needs the phrase
+        'black label': a bare 'black' also appears in card names (Black Star Promo).
+        """
         if company == "BGS":
-            if "black" in text_lower or "black label" in text_lower:
+            if _has_word(text, "blacklabel", 1):
                 return "10B"
         elif company == "CGC":
-            if "pristine" in text_lower:
+            if _has_word(text, "pristine", 1):
                 return "10P"
 
         return None
