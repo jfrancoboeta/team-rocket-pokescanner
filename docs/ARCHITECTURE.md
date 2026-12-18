@@ -7,7 +7,7 @@ PokéScanner captures a screen region with DXcam, finds the auction card with a 
 | Layer | Tech | Code |
 |---|---|---|
 | Screen capture | DXcam (DXGI), mss fallback | `app/scanner.py`, `app/roi.py` |
-| Card detection | YOLO OBB (ultralytics), conf 0.55 / iou 0.4 | `detection/card_detector.py` |
+| Card detection | YOLO OBB (ultralytics), conf 0.30 / iou 0.4, then size + position filters in `detect()` | `detection/card_detector.py` |
 | Card recognition | OpenCLIP ViT-H-14 (laion2b_s32b_b79k) + FAISS | `recognition/clip_encoder.py`, `recognition/faiss_search.py` |
 | Slab label detection | YOLO OBB (custom trained) | `app/scanner.py` (`_do_slab_pass`) |
 | Slab company / label type | CLIP + slab FAISS | `recognition/slab_faiss_search.py` |
@@ -43,10 +43,11 @@ DXcam frame (30 fps)
   → auto-OCR timer (seller/shipping, every 30 s, background)
   → freeze check (5 s after a match; early break when the top-1 card changes)
   │   └── slab accumulator passes keep running during the freeze
-  → YOLO card detect (conf 0.55)
-  → CLIP encode (crop + full frame)
+  → YOLO card detect (conf 0.30 + size/position filters)
+  → CLIP encode the crop; the full frame only if the crop scores < 0.70 (settings.json → latency)
   → FAISS top-5
-  → OCR card-number verification (bottom-left of the crop)
+  → OCR card-number verification (bottom-left of the crop), only on close calls; off by default
+    because it read no number on any validation stream frame (settings.json → latency)
   → dedup (_last_scan_ids)
   → push overlay (OverlayUpdate via WebSocket)
   └── slab accumulator: 3-pass YOLO+FAISS vote → grade OCR → PriceCharting prices
