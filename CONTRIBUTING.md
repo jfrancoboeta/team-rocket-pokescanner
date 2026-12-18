@@ -8,7 +8,7 @@
    ```powershell
    ruff check .
    pytest
-   py main.py --demo        # try samples/IMG_2959.jpeg, it should still match Vivillon
+   py main.py --demo        # try samples/IMG_2959.jpeg: #1 should be Vivillon (ME03: Perfect Order), ≈0.87–0.90
    ```
 4. In the PR description, say **how you tested it**: demo images, a live stream, or `--test-slab-prices`.
 5. Add an entry to [docs/PROGRESS.md](docs/PROGRESS.md) for anything non-trivial, **especially approaches you tried and dropped**.
