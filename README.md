@@ -25,7 +25,7 @@ PokéScanner watches the stream on the buyer's own screen, finds the card being 
 |---|---|---|
 | Find the auction card in a stream frame and ignore display racks | High recall, few false alarms on frames with no auction card | Card detector mAP50 0.975 on its held-out frames ([configs/splits/](configs/splits/)); miss and false-alarm rates on the frozen splits and on new streams: see [Reproducing the results](#reproducing-the-results) |
 | Identify the exact printing | Correct top-1 card | Top-1 98.2% on undistorted catalog images, 46–93% under stream-like distortions ([results/robustness.md](results/robustness.md)) |
-| Fast enough for a 3-second auction | ≤ 100 ms from capture to overlay | Recognition steps: median 57.8 ms, p95 70.2 ms (was 167.5 / 295.8 ms) on the validation frames; live end-to-end: measured with `--log-latency` |
+| Fast enough for a 3-second auction | ≤ 100 ms from capture to overlay | Recognition steps: median 57.8 ms, p95 70.2 ms (was 167.5 / 295.8 ms) on the validation frames, offline. **Live end-to-end (capture → overlay painted): median 152 ms, p95 210 ms, so not met**: detect and CLIP encode run about 2× slower live, sharing the GPU with the stream ([results/latency.md](results/latency.md)) |
 | Price and max bid | Market price + `(price − shipping) × 0.82`, "no bid" below shipping | Implemented ([pokescanner/pricing/bidding.py](pokescanner/pricing/bidding.py), unit-tested) |
 | Graded slabs | Grading company, label type and grade, graded price | Slab label detector mAP50 0.989; company/label confident on 109 of 116 labelled slab frames, grade read on 98 of 116 |
 | Work on new streams, not just the ones we trained on | Metrics on frames from streams never used in training | New-stream test set: [#1](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/1) |
@@ -374,6 +374,7 @@ Every step is a script, so the dataset can be rebuilt (it takes days because of 
 | Platform | Windows + NVIDIA GPU only (DXGI capture, CUDA). TensorRT engines must be re-exported per GPU and after every YOLO retrain. |
 | Detection | The TensorRT card engine runs at 640 px, the plain `.pt` model at 1024 px, so detections differ between machines with and without an engine. Evaluation results state which one was measured. |
 | Latency | The fast path skips the full-frame CLIP pass when the crop scores ≥ 0.70. On the validation frames the full frame never won, but a frame where the detector crops the wrong object could now be matched on the crop alone. |
+| Latency | Live end-to-end is 152 ms median, over the 100 ms budget. Detect (48 ms) and crop encode (45 ms) dominate; both roughly double next to Chrome's video on the same GPU. Next steps: a smaller CLIP model, or TensorRT for CLIP as already done for YOLO. |
 
 Developer-level TODOs are tracked in [docs/PROGRESS.md](docs/PROGRESS.md#known-issues--todo).
 
@@ -390,7 +391,7 @@ Every number in the report comes from a script. Install the data first (`.\setup
 | Detection and slab metrics on the frozen splits and new streams | added by [#9](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/9) and [#10](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/10) | training bundle (+ test bundle from #1) | `results/` |
 | Recognition robustness (blur, JPEG, rotation, perspective, low resolution, glare, brightness; EN/JP, Pokémon/Trainer) | `py scripts/eval/robustness.py` | core bundle | `results/robustness.md`, `.csv`, `_examples.jpg` |
 | Recognition-step latency, before vs after the fast path | `py scripts/eval/replay_latency.py` | core + training bundles | `results/replay_latency.json` |
-| End-to-end latency on a live stream | `py main.py --log-latency`, then `py scripts/eval/latency_report.py output/latency_*.csv --out results/latency.md` | core bundle + a live stream | `results/latency.md` |
+| End-to-end latency on a live stream | `py main.py --log-latency`, then `py scripts/eval/latency_report.py output/latency_*.csv --out results/latency.md` (our run: `results/latency_live_20261218.csv`) | core bundle + a live stream | `results/latency.md` |
 | Demo check | `py main.py --demo`, then `samples/IMG_2959.jpeg` | core bundle | Vivillon (ME03: Perfect Order) as #1 |
 
 GPU results were produced on an RTX 5090 Laptop (Windows 11, CUDA 12.8). Timings differ on other GPUs; accuracy should not.
