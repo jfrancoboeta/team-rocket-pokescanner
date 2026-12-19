@@ -5,11 +5,11 @@
 PokéScanner watches a region of your screen where a Whatnot stream is playing, identifies the card (or graded slab) the seller is holding, and shows name, market price, graded prices and a **max-bid** in a browser overlay. It is built for 3-second sudden-death auctions, so everything runs locally on your GPU in well under a second.
 
 ```
-Screen (DXcam) → YOLO card detect → CLIP ViT-H-14 → FAISS top-5 → (OCR verify on close calls)
+Screen (DXcam) → YOLO card detect → CLIP ViT-H-14 → FAISS top-5 → (card-number OCR, off by default)
               → SQLite (TCGPlayer) + PriceCharting (graded) → WebSocket → overlay
 ```
 
-> Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Every command: [docs/COMMANDS.md](docs/COMMANDS.md) · History & lessons: [docs/PROGRESS.md](docs/PROGRESS.md)
+> Results and analysis: [docs/RESULTS.md](docs/RESULTS.md) · Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Every command: [docs/COMMANDS.md](docs/COMMANDS.md) · History & lessons: [docs/PROGRESS.md](docs/PROGRESS.md)
 
 ---
 
@@ -23,11 +23,11 @@ PokéScanner watches the stream on the buyer's own screen, finds the card being 
 
 | Objective | Target | Measured (status) |
 |---|---|---|
-| Find the auction card in a stream frame and ignore display racks | High recall, few false alarms on frames with no auction card | Card detector mAP50 0.975 on its held-out frames ([configs/splits/](configs/splits/)); miss and false-alarm rates on the frozen splits and on new streams: see [Reproducing the results](#reproducing-the-results) |
+| Find the auction card in a stream frame and ignore display racks | High recall, few false alarms on frames with no auction card | Detector v1 (the one the scanner loads), through the scanner's own `detect()`: no misses on the 41 frozen val frames with a card, false alarm on 1 of 13 without ([results/detection_val.md](results/detection_val.md)). On an unseen stream it finds the card in 99.0% of 298 frames but **fires on 10 of 16 frames with no auction card** (card walls, packs, backs) ([results/detection_test.md](results/detection_test.md)) |
 | Identify the exact printing | Correct top-1 card | Top-1 98.2% on undistorted catalog images, 46–93% under stream-like distortions ([results/robustness.md](results/robustness.md)) |
 | Fast enough for a 3-second auction | ≤ 100 ms from capture to overlay | Recognition steps: median 57.8 ms, p95 70.2 ms (was 167.5 / 295.8 ms) on the validation frames, offline. **Live end-to-end (capture → overlay painted): median 152 ms, p95 210 ms, so not met**: detect and CLIP encode run about 2× slower live, sharing the GPU with the stream ([results/latency.md](results/latency.md)) |
 | Price and max bid | Market price + `(price − shipping) × 0.82`, "no bid" below shipping | Implemented ([pokescanner/pricing/bidding.py](pokescanner/pricing/bidding.py), unit-tested) |
-| Graded slabs | Grading company, label type and grade, graded price | Slab label detector mAP50 0.989; company/label confident on 109 of 116 labelled slab frames, grade read on 98 of 116 |
+| Graded slabs | Grading company, label type and grade, graded price | Slab label detector mAP50 0.989. On 39 unseen val frames read by eye: label found 39/39, company right on 32 of 33 supported slabs, grade right on 32 of 38 (84.2%) ([results/slab_accuracy.md](results/slab_accuracy.md)) |
 | Work on new streams, not just the ones we trained on | Metrics on frames from streams never used in training | **Detection met with a tradeoff.** On 321 frames from an unseen stream (edgerips), v1 found a card in 99.0% of frames but fired on 10 of 16 frames with no auction card; v2 found 94.6% and fired on 1. Both found 100% of clear cards ([`docs/RESULTS.md`](docs/RESULTS.md)). Recognition on new streams is not measured (no card identities for the test frames). |
 
 ---
@@ -171,22 +171,22 @@ Seller and shipping are also auto-detected every 30 s. Max bid = `(market − sh
 │   ├── detection/           YOLO OBB card detector
 │   ├── recognition/         CLIP encoder, card + slab FAISS search, slab OCR (EasyOCR)
 │   ├── pricing/             SQLite price DB, PriceCharting graded prices, max-bid formula
-│   ├── evaluation/          Offline evaluation helpers (recognition robustness)
+│   ├── evaluation/          Offline evaluation helpers (robustness, oriented-box metrics)
 │   └── overlay/             FastAPI/WebSocket server, Qt overlay, static/overlay.html
 ├── scripts/
 │   ├── setup/               check_setup, install_data, make_data_bundle
 │   ├── data/                Card downloads, price fetchers, DB builder, PriceCharting mapping
 │   ├── cleaning/            Dataset audit + cleanup / manual review tools
 │   ├── index/               CLIP embeddings + FAISS index builders (cards, slabs)
-│   ├── eval/                Evaluation scripts (robustness test)
-│   └── training/            Frame collection, annotation, YOLO retraining, TensorRT export
+│   ├── eval/                Evaluation scripts (robustness, detection, slabs, latency)
+│   └── training/            Frame collection, (model-assisted) labelling, YOLO retraining, TensorRT export
 ├── configs/                 settings.json, roi.example.json, streamer_profiles/, splits/ (frozen val frames)
-├── models/                  card_detector.pt, slab_detector.pt (+ local .engine files)
+├── models/                  card_detector.pt (v1, used by the scanner), card_detector_v2.pt, slab_detector.pt (+ local .engine files)
 ├── data/                    Committed: slab labels/logos/embeddings, card backs. Rest: data bundle
 ├── samples/                 Example stream screenshots for --demo
 ├── results/                 Evaluation results (tables, per-image CSVs, figures)
 ├── output/                  Debug crops written by demo/test modes (git-ignored)
-├── docs/                    Architecture, command reference, progress log
+├── docs/                    Architecture, command reference, results and analysis, progress log
 └── tests/                   GPU-free unit + smoke tests (run in CI)
 ```
 
@@ -226,6 +226,9 @@ Numbers from `py scripts/cleaning/audit_dataset.py` on data bundle v2:
 | Card-detector frames (training bundle) | 213: 143 with a card, 70 negatives |
 | Slab-detector frames (training bundle) | 192: 117 with a slab label, 75 negatives |
 | Slab label crops (in git) | 121 in 9 classes (PSA 38, CGC 56, BGS 21, SGC 3, TAG 3) |
+| Card-detector v2 frames | 852: the 159 v1 training frames + 693 new frames from 3 more streams |
+| Unseen-stream test frames (test bundle) | 321: 259 with one card, 16 with no auction card, 46 hard (blur, two cards, half hidden) |
+| Slab ground truth (in git, `configs/splits/slab_truth.csv`) | 39 val slab frames, company / label type / grade read by eye |
 
 The 3,889 entries without an image (images that could not be downloaded) stay in the manifest for price lookups but are not in the search index, so they cannot be recognised.
 
@@ -252,7 +255,10 @@ data/
 ├── slab_labels/<COMPANY>/<label_type>/   (git) hand-sorted slab label crops
 ├── slab_manifest.json, slab_embeddings/  (git) slab classes + their CLIP index
 ├── slab_logos/, card_backs/              (git) overlay logos; card backs injected as "not a card"
+├── test_unseen/                          unseen-stream test set (test bundle): frames/, labels/,
+│                                         presence.json (present/absent by eye), hard_frames/, README.md
 configs/splits/card_detector_val.txt, slab_detector_val.txt   (git) frozen validation frames
+configs/splits/slab_truth.csv                                 (git) hand-read slab labels for evaluation
 ```
 
 ### Sources and preprocessing
@@ -265,7 +271,8 @@ Every step is a script, so the dataset can be rebuilt (it takes days because of 
 4. **Feature extraction**: `build_embeddings.py` encodes every image with CLIP ViT-H-14 (`laion2b_s32b_b79k`; open_clip preprocessing: resize to 224 px, centre crop, normalise; fp16 on GPU), L2-normalises, and builds a flat inner-product FAISS index. `build_slab_embeddings.py` does the same for slab label crops.
 5. **Detector training data**: `collect_frames.py` / `collect_slab_frames.py` grab frames from live Whatnot streams with a hotkey. `annotate_frames.py` / `annotate_slab_frames.py` are 4-corner click tools that save YOLO-OBB labels (`class x1 y1 x2 y2 x3 y3 x4 y4`, normalised). Frames without an auction card are skipped in the tool and used as **negatives** (no label file), so the detector learns to stay quiet.
 6. **Splits**: `retrain_yolo.py` / `retrain_slab_yolo.py` shuffle all frames with `random.seed(42)` and hold out 20% for validation. The exact held-out frames are frozen in `configs/splits/` (card: 54 frames, 41 positive / 13 negative; slab: 69 frames, 39 / 30) so evaluation never touches training frames.
-7. **Packaging**: `make_data_bundle.py` zips the data and records size + SHA-256 in `configs/data_sources.json`.
+7. **Unseen-stream test set and detector v2 frames**: `auto_capture.py` saved frames from 4 streams at 1 frame/s, skipping near-duplicates (1,083 frames). `prelabel.py` drafts boxes with detector v1 and `review_labels.py` confirms or fixes each one by hand; card backs and booster packs are labelled negative. One stream (edgerips) is held out as the test set; `presence.json` marks each frame present/absent by eye, without model output. Its boxes are v1's checked drafts, so box metrics on it favour v1; the frame-level rates are fair to both models. The other three streams went into detector v2's training frames.
+8. **Packaging**: `make_data_bundle.py` zips the data and records size + SHA-256 in `configs/data_sources.json`.
 
 ---
 
@@ -278,9 +285,9 @@ Every step is a script, so the dataset can be rebuilt (it takes days because of 
 | **Data loading** | `scripts/data/` (TCGCSV + PriceCharting downloaders, price fetchers, DB builder), `scripts/setup/install_data.py`, `pokescanner/pricing/price_db.py` (loads the DB into RAM), live screen capture in `pokescanner/app/scanner.py` |
 | **Preprocessing** | `scripts/cleaning/` (product filter, image cleanup, audit); at runtime: oriented crop + perspective warp of the detected card in `pokescanner/detection/card_detector.py`, CLAHE + upscale for OCR in `pokescanner/recognition/slab_ocr.py` |
 | **Feature extraction** | `pokescanner/recognition/clip_encoder.py` (CLIP ViT-H-14 image embeddings), `scripts/index/` (embedding + FAISS index builders) |
-| **Model definition** | YOLOv8n-OBB detectors (`models/card_detector.pt`, `models/slab_detector.pt`, from `yolov8n-obb.pt` in `scripts/training/retrain_*.py`); CLIP model chosen in `configs/settings.json`; nearest-neighbour matchers `pokescanner/recognition/faiss_search.py`, `slab_faiss_search.py` |
+| **Model definition** | YOLOv8n-OBB detectors (`models/card_detector.pt`, `models/card_detector_v2.pt`, `models/slab_detector.pt`, from `yolov8n-obb.pt` in `scripts/training/retrain_*.py`); CLIP model chosen in `configs/settings.json`; nearest-neighbour matchers `pokescanner/recognition/faiss_search.py`, `slab_faiss_search.py` |
 | **Model training** | `scripts/training/` (frame collection, annotation, YOLO fine-tuning, TensorRT export) |
-| **Evaluation and testing** | `pokescanner/evaluation/` + `scripts/eval/` (recognition robustness, detection metrics), `tests/` (pytest, runs in CI), `pokescanner/app/demo.py` and `slab_tests.py` (manual checks on images) |
+| **Evaluation and testing** | `pokescanner/evaluation/` + `scripts/eval/` (recognition robustness, detection and slab accuracy, latency), `tests/` (pytest, runs in CI), `pokescanner/app/demo.py` and `slab_tests.py` (manual checks on images) |
 
 ### `pokescanner/` (runtime package)
 
@@ -293,6 +300,7 @@ Every step is a script, so the dataset can be rebuilt (it takes days because of 
 | `app/demo.py` | `--demo`: recognise cards in image files (e.g. `samples/`) |
 | `app/slab_tests.py` | `--slab-test`, `--test-slab-prices`: slab label detection, grade OCR and graded prices on images |
 | `app/roi.py` | `--select-roi`: draw the capture region over the stream |
+| `app/latency.py` | `--log-latency`: per-frame stage timings (capture → overlay painted) written to `output/latency_*.csv` |
 | `detection/card_detector.py` | Finds every card in a frame (YOLO-OBB, OpenCV contour fallback), picks the auction card, returns its perspective-corrected crop |
 | `recognition/clip_encoder.py` | Loads CLIP (open_clip, fp16 on GPU), encodes images to L2-normalised embeddings |
 | `recognition/faiss_search.py` | Top-k cosine-similarity search over the card index |
@@ -305,6 +313,8 @@ Every step is a script, so the dataset can be rebuilt (it takes days because of 
 | `overlay/static/overlay.html` | The overlay UI (vanilla JS): card, prices, max bid, graded prices, pins |
 | `overlay/qt_overlay.py` | Optional transparent always-on-top PyQt6 window that follows the browser showing the stream |
 | `evaluation/robustness.py` | Image distortions, card-type classification, stratified sampling and accuracy summaries for the robustness test |
+| `evaluation/metrics.py` | Oriented-box IoU, one-to-one matching at IoU ≥ 0.5, miss / false-alarm / precision / recall and 95% Wilson intervals |
+| `labeling.py` | Helpers for model-assisted labelling: duplicate skipping, draft boxes, label read/write (used by `auto_capture`, `prelabel`, `review_labels`) |
 
 ### `scripts/`
 
@@ -342,8 +352,15 @@ Every step is a script, so the dataset can be rebuilt (it takes days because of 
 | `retrain_slab_yolo.py` | Same as `retrain_yolo.py` for the slab label detector |
 | `crop_slab_labels.py` | Runs the slab detector on training frames and saves label crops for sorting into `data/slab_labels/` |
 | `export_trt.py` | Compiles the YOLO models to TensorRT engines (optional speed-up, GPU-specific) |
+| `auto_capture.py` | Saves frames from several tiled streams at a fixed interval, skipping duplicates, frozen and black frames |
+| `prelabel.py` | Drafts card boxes on a folder of frames with the current detector → `drafts.json` |
+| `review_labels.py` | Keyboard tool to accept, redraw or reject each draft; writes YOLO-OBB labels |
 | **eval/** | |
 | `robustness.py` | Recognition robustness: top-1/top-5 accuracy of CLIP + FAISS under blur, JPEG, rotation, perspective, low resolution, glare and brightness, split by EN/JP and Pokémon/Trainer → `results/robustness.md` |
+| `evaluate_detection.py` | Card detectors v1 and v2 through the scanner's `CardDetector.detect()`: miss / false-alarm rates, precision, recall, mAP → `results/detection_<name>.md` |
+| `evaluate_slabs.py` | Slab pipeline against `configs/splits/slab_truth.csv`: label found, company, label type, grade → `results/slab_accuracy.md` |
+| `replay_latency.py` | Replays the recognition steps on the val frames, before vs after the fast path → `results/replay_latency.json` |
+| `latency_report.py` | Summarises a `--log-latency` CSV into stage medians / p95 and the share under the budget → `results/latency.md` |
 
 ### `tests/`
 
@@ -357,6 +374,9 @@ Every step is a script, so the dataset can be rebuilt (it takes days because of 
 | `test_bidding.py` | Max-bid formula: margin, shipping, no bid when the market price doesn't cover shipping |
 | `test_slab_company.py` | Grading-company detection from slab-label OCR text |
 | `test_slab_grades.py` | Grade parsing from slab-label OCR text, including misreads such as `cristine` (Pristine) and `l0` (10) |
+| `test_metrics.py` | Oriented-box IoU (identical, disjoint, half-overlapping, rotated), matching, rates, Wilson intervals |
+| `test_latency.py` | Latency logging and the fast-path preprocessing |
+| `test_labeling.py` | Model-assisted labelling helpers and the review tool's guards |
 
 ---
 
@@ -368,6 +388,8 @@ Every step is a script, so the dataset can be rebuilt (it takes days because of 
 | Recognition | Accuracy drops for small, blurred or rotated cards: top-1 is 46% for a card 50 px wide, 63% under heavy blur and 57% at 25° rotation. Trainer and Japanese cards are hit harder than Pokémon and English cards. See [results/robustness.md](results/robustness.md). |
 | Recognition | Under distortion, wrong matches score about as high as right ones, so a similarity threshold alone can't flag errors. |
 | Detection | The YOLO card detector was trained on English stream frames. It may miss Japanese cards, promos and photos taken outside a stream (it finds no card in the full-resolution phone photos in `samples/`). |
+| Detection | On a stream it was never trained on, detector v1 (the one the scanner loads) fired on 10 of 16 frames with no auction card (card walls, booster packs, card backs), so the overlay can show a card that isn't being auctioned. Detector v2 (`models/card_detector_v2.pt`, retrained with frames from three more streams) fires on 1 of 16 but finds the card on only 23 of 39 hard frames (blur, two cards, half hidden) against v1's 36. The scanner still loads v1. See [docs/RESULTS.md](docs/RESULTS.md#new-test-set-edgerips-unseen-stream). |
+| Evaluation | Recognition (top-1) on real frames from new streams is not measured: the test set has boxes and present/absent marks but no card identity per frame. Recognition accuracy comes from catalog images with synthetic distortions ([results/robustness.md](results/robustness.md)). The test set's boxes are v1's own drafts checked by eye, so box metrics on it favour v1; compare models with the frame-level rates. |
 | Data | 3,889 catalog entries have no image and can't be recognised. New sets are only recognised after `py scripts/update_all.py`. |
 | Data | `build_db.py` reads `image_local_path`, but the manifest uses `image_path`, so `cards.image_path` in the database is empty. The overlay falls back to the manifest. |
 | Pricing | PriceCharting rate-limits scraping (HTTP 403): graded prices show `Err` until the next scan. Graded variants are fetched for the top match only. |
@@ -382,13 +404,15 @@ Developer-level TODOs are tracked in [docs/PROGRESS.md](docs/PROGRESS.md#known-i
 
 ## Reproducing the results
 
-Every number in the report comes from a script. Install the data first (`.\setup.ps1`; add `-Training` for the detector frames, `py scripts/setup/install_data.py --test` for the test set).
+Every number in the report comes from a script. Install the data first (`.\setup.ps1`; add `-Training` for the detector frames, `py scripts/setup/install_data.py --test` for the test set). [docs/RESULTS.md](docs/RESULTS.md) has every result with its analysis.
 
 | Result | Command | Data | Output |
 |---|---|---|---|
 | Unit tests (no GPU, no data) | `pytest` | none | pass/fail; also runs in CI on every push |
 | Detector metrics from training (precision, recall, mAP50) | `py scripts/training/retrain_yolo.py` / `retrain_slab_yolo.py` | training bundle | `runs/obb/*/results.csv`; held-out frames listed in `configs/splits/` |
-| Detection and slab metrics on the frozen splits and new streams | `py scripts/eval/evaluate_detection.py --name val ...` and `--name test ...` (full commands in `--help`), `py scripts/eval/evaluate_slabs.py` | training + test bundles | `results/detection_{val,test}.*`, `results/slab_accuracy.*` |
+| Detection, v1 vs v2, frozen val split | `py scripts/eval/evaluate_detection.py --name val --frames data/train_frames --labels data/train_labels --split configs/splits/card_detector_val.txt` | training bundle | `results/detection_val.md`, `.json` |
+| Detection, v1 vs v2, unseen stream | `py scripts/eval/evaluate_detection.py --name test --frames data/test_unseen/frames --labels data/test_unseen/labels --presence data/test_unseen/presence.json --hard-frames data/test_unseen/hard_frames` | test bundle | `results/detection_test.md`, `.json` |
+| Slab accuracy (company, label type, grade) | `py scripts/eval/evaluate_slabs.py` | training bundle | `results/slab_accuracy.md`, `.json` |
 | Recognition robustness (blur, JPEG, rotation, perspective, low resolution, glare, brightness; EN/JP, Pokémon/Trainer) | `py scripts/eval/robustness.py` | core bundle | `results/robustness.md`, `.csv`, `_examples.jpg` |
 | Recognition-step latency, before vs after the fast path | `py scripts/eval/replay_latency.py` | core + training bundles | `results/replay_latency.json` |
 | End-to-end latency on a live stream | `py main.py --log-latency`, then `py scripts/eval/latency_report.py output/latency_*.csv --out results/latency.md` (our run: `results/latency_live_20261218.csv`) | core bundle + a live stream | `results/latency.md` |
@@ -402,7 +426,7 @@ GPU results were produced on an RTX 5090 Laptop (Windows 11, CUDA 12.8). Timings
 
 | Member | Area | Work (pull requests and issues) |
 |---|---|---|
-| **Faisal Riyaz** ([@FaisalSarang](https://github.com/FaisalSarang)) | Data and pricing | Card image and metadata downloaders, SQLite price database, product filter and dataset audit; Phase 3: recognition robustness test (#18), data pipeline unit tests (#17), README dataset and module sections (#19), demo detector fix (#20) |
+| **Faisal Riyaz** ([@FaisalSarang](https://github.com/FaisalSarang)) | Data and pricing | Card image and metadata downloaders, SQLite price database, product filter and dataset audit; Phase 3: recognition robustness test (#18), data pipeline unit tests (#17), README dataset and module sections (#19), demo detector fix (#20), final README and docs pass (#30), final report and presentation |
 | **Vineeth Sakhamuru** ([@vineeth-sakhamuru](https://github.com/vineeth-sakhamuru)) | Slab grading and research | Slab label detector training, grade OCR and PriceCharting graded prices, literature survey and evaluation plan; Phase 3: grade-parser fixes (#15), max-bid module and tests (#16), evaluation module and results ([#9](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/9)–[#13](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/13)) |
 | **Juan Franco** ([@jfrancoboeta](https://github.com/jfrancoboeta)) | Recognition and system | YOLO + CLIP + FAISS pipeline, real-time scanner loop, WebSocket overlay, repository structure, setup and data bundles; Phase 3: latency logging and fast path (#21), live latency measurement (#26), model-assisted labelling tools (#23), new-stream test set (#24), detector v2 retrained on new stream frames (#25), README sections (#22) |
 
