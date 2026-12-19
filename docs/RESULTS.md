@@ -42,7 +42,7 @@ What this shows:
 
 The detector numbers above come from the scanner's own `CardDetector.detect()` (#9). They match the raw `YOLO.predict` numbers in `docs/PROGRESS.md` exactly, so the scanner's size filter changes none of these frame-level counts.
 
-Ambiguity: Phase 2 reports card detector mAP50 0.975 on the 54 val frames, and `docs/PROGRESS.md` reports v1 mAP50-95 0.989 on the same 54 frames. mAP50-95 cannot exceed mAP50 in one evaluation, so these come from different runs or settings. Re-measured on one code path (#9, below), v1 gets mAP50 1.000 and mAP50-95 0.897 on these frames. Neither earlier number reproduces. This run uses the labels in the current training bundle; the settings of the earlier runs are not recorded.
+Ambiguity: Phase 2 reports card detector mAP50 0.975 on the 54 val frames, and `docs/PROGRESS.md` reports v1 mAP50-95 0.989 on the same 54 frames. mAP50-95 cannot exceed mAP50 in one evaluation, so these come from different runs or settings. Re-measured on one code path (#9, below) on the GPU, v1 gets mAP50 0.995 and mAP50-95 0.989 on these frames, which matches `docs/PROGRESS.md`. The Phase 2 mAP50 of 0.975 came from an earlier training run whose settings are not recorded.¹
 
 ## Detection on the frozen val split and the new test set (#9)
 
@@ -60,8 +60,8 @@ Both models run at 1024 px, the training size. The script loads the `.pt` weight
 | False-alarm rate (95% CI) | 7.7% (1/13) [1.4%, 33.3%] | 0.0% (0/13) [0.0%, 22.8%] |
 | Precision, IoU ≥ 0.5 (95% CI) | 97.6% (41/42) [87.7%, 99.6%] | 100.0% (40/40) [91.2%, 100.0%] |
 | Recall, IoU ≥ 0.5 (95% CI) | 100.0% (41/41) [91.4%, 100.0%] | 97.6% (40/41) [87.4%, 99.6%] |
-| mAP50 | 1.000 | 0.999 |
-| mAP50-95 | 0.897 | 0.920 |
+| mAP50 | 0.995 | 0.994 |
+| mAP50-95 | 0.989 | 0.990 |
 
 Source: `results/detection_val.md` and `.json`. These are the scanner's top-ranked pick. Counting every box that passes the size filter gives the same numbers on this split.
 
@@ -87,9 +87,9 @@ Boxes, on the 275 labelled frames. "Top pick" is the box the scanner crops; "all
 | Top pick misses the card, 259 frames | 4.2% (11/259) [2.4%, 7.4%] | 0.4% (1/259) [0.1%, 2.2%] |
 | Top pick precision, IoU ≥ 0.5 | 92.2% (248/269) [88.4%, 94.8%] | 99.2% (258/260) [97.2%, 99.8%] |
 | All boxes recall, IoU ≥ 0.5 | 100.0% (259/259) [98.5%, 100.0%] | 100.0% (259/259) [98.5%, 100.0%] |
-| All boxes precision, IoU ≥ 0.5 | 61.2% (259/423) [56.5%, 65.8%] | 98.5% (259/263) [96.2%, 99.4%] |
-| mAP50 | 0.996 | 1.000 |
-| mAP50-95 | 0.945 | 0.894 |
+| All boxes precision, IoU ≥ 0.5 | 61.1% (259/424) [56.4%, 65.6%] | 98.5% (259/263) [96.2%, 99.4%] |
+| mAP50 | 0.991 | 0.995 |
+| mAP50-95 | 0.987 | 0.982 |
 
 Source: `results/detection_test.md` and `.json`.
 
@@ -99,7 +99,7 @@ What the test set shows:
 
 - Both models find every clear card. They differ on hard frames, where v1 finds 36 of 39 and v2 23 of 39.
 - v1 fires on 10 of the 16 frames with no auction card, v2 on 1.
-- On clear frames, v1 always has a box on the card, but its top pick misses the labelled card (IoU < 0.5) in 11 of 259 frames, so the scanner's crop is off the card there. v1 returns 423 boxes on 275 frames against v2's 263. v2's top pick misses once.
+- On clear frames, v1 always has a box on the card, but its top pick misses the labelled card (IoU < 0.5) in 11 of 259 frames, so the scanner's crop is off the card there. v1 returns 424 boxes on 275 frames against v2's 263. v2's top pick misses once.
 
 ### Detector v2, raw predict (already measured)
 
@@ -115,7 +115,9 @@ v2 is v1 fine-tuned on 852 frames (159 old, 693 new from three other streams), w
 
 Source: `docs/PROGRESS.md` (2026-12-18). Raw `YOLO.predict`, not `CardDetector.detect()`.
 
-v2 trades detections on blurred or moving frames for far fewer false triggers. The #9 run reproduces the four frame-level rows exactly through `CardDetector.detect()` (table above). The 39 hard frames are the 46 in `hard_frames/` minus 7 too ambiguous to mark (`data/test_unseen/README.md`). The val mAP50-95 row does not reproduce: the #9 run gets 0.897 for v1 and 0.920 for v2 on the same 54 frames.
+v2 trades detections on blurred or moving frames for far fewer false triggers. The #9 run reproduces the four frame-level rows exactly through `CardDetector.detect()` (table above). The 39 hard frames are the 46 in `hard_frames/` minus 7 too ambiguous to mark (`data/test_unseen/README.md`). The val mAP50-95 row reproduces too: the #9 run gets 0.989 for v1 and 0.990 for v2 on the same 54 frames.
+
+¹ The detection tables were first run on an Apple M1 CPU, where Ultralytics val gave lower box mAP (val mAP50-95 0.897 / 0.920, test 0.945 / 0.894) and one fewer v1 box on the test set. All rates, counts and intervals were otherwise identical. The numbers above are from the same unchanged script on the scanner's NVIDIA GPU, the hardware the scanner runs on.
 
 ## Slab accuracy (#10)
 
