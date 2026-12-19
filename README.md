@@ -28,7 +28,7 @@ PokéScanner watches the stream on the buyer's own screen, finds the card being 
 | Fast enough for a 3-second auction | ≤ 100 ms from capture to overlay | Recognition steps: median 57.8 ms, p95 70.2 ms (was 167.5 / 295.8 ms) on the validation frames, offline. **Live end-to-end (capture → overlay painted): median 152 ms, p95 210 ms, so not met**: detect and CLIP encode run about 2× slower live, sharing the GPU with the stream ([results/latency.md](results/latency.md)) |
 | Price and max bid | Market price + `(price − shipping) × 0.82`, "no bid" below shipping | Implemented ([pokescanner/pricing/bidding.py](pokescanner/pricing/bidding.py), unit-tested) |
 | Graded slabs | Grading company, label type and grade, graded price | Slab label detector mAP50 0.989; company/label confident on 109 of 116 labelled slab frames, grade read on 98 of 116 |
-| Work on new streams, not just the ones we trained on | Metrics on frames from streams never used in training | New-stream test set: [#1](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/1) |
+| Work on new streams, not just the ones we trained on | Metrics on frames from streams never used in training | **Detection met with a tradeoff.** On 321 frames from an unseen stream (edgerips), v1 found a card in 99.0% of frames but fired on 10 of 16 frames with no auction card; v2 found 94.6% and fired on 1. Both found 100% of clear cards ([`docs/RESULTS.md`](docs/RESULTS.md)). Recognition on new streams is not measured (no card identities for the test frames). |
 
 ---
 
@@ -48,7 +48,7 @@ PokéScanner watches the stream on the buyer's own screen, finds the card being 
 
 ### 0. Access (once)
 
-The card data is in a **private** Hugging Face dataset. Create a free account at https://huggingface.co/join and ask the maintainer to add you to the [team-rocket-pokescanner](https://huggingface.co/team-rocket-pokescanner) organization. Setup will ask for a **Read** token from https://huggingface.co/settings/tokens the first time it downloads.
+The card data is in a **public** Hugging Face dataset ([`team-rocket-pokescanner/pokescanner-data`](https://huggingface.co/datasets/team-rocket-pokescanner/pokescanner-data)). Setup downloads it directly; no account or token is needed.
 
 ### 1. One command
 
@@ -89,7 +89,7 @@ py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-py scripts/setup/install_data.py            # add --training for the YOLO data
+py scripts/setup/install_data.py            # add --training for the YOLO data, --test for the test set
 py scripts/setup/check_setup.py
 ```
 If you got a bundle zip some other way, run `py scripts/setup/install_data.py path\to\pokescanner-data-core.zip`, or extract it at the repository root (the archive already contains `data/`).
@@ -196,16 +196,16 @@ Seller and shipping are also auto-detected every 30 s. Max bid = `(market − sh
 
 ### Where it is and how to get access
 
-The data is too large for git (~7 GB, 60k+ files), so it is published as two zip bundles in a **private Hugging Face dataset**: [`team-rocket-pokescanner/pokescanner-data`](https://huggingface.co/datasets/team-rocket-pokescanner/pokescanner-data).
+The data is too large for git (~7 GB, 60k+ files), so it is published as three zip bundles in a **public Hugging Face dataset**: [`team-rocket-pokescanner/pokescanner-data`](https://huggingface.co/datasets/team-rocket-pokescanner/pokescanner-data). Anyone, including the instructor, can download it without an account.
 
-1. Create a Hugging Face account and ask the org admin ([@jfrancoboeta](https://github.com/jfrancoboeta)) for an invite to the [team-rocket-pokescanner](https://huggingface.co/team-rocket-pokescanner) organization. The course instructor has read access through the same organization.
-2. Create a **Read** token at https://huggingface.co/settings/tokens.
-3. Run `.\setup.ps1` (or `py scripts/setup/install_data.py --training`). It asks for the token once, downloads the bundles, checks size + SHA-256 against [`configs/data_sources.json`](configs/data_sources.json) and extracts them into `data/`. Already have the zips? `py scripts/setup/install_data.py path\to\pokescanner-data-core.zip path\to\pokescanner-data-training.zip`.
+1. Run `.\setup.ps1` (or `py scripts/setup/install_data.py --training --test`). It downloads the bundles, checks size + SHA-256 against [`configs/data_sources.json`](configs/data_sources.json) and extracts them into `data/`. Already have the zips? `py scripts/setup/install_data.py path\to\pokescanner-data-core.zip path\to\pokescanner-data-training.zip`.
+2. The zips can also be downloaded by hand from the dataset page.
 
 | Bundle | Zip size | Required | Contents |
 |---|---:|---|---|
 | `pokescanner-data-core.zip` | 7.4 GB | yes | card catalog, card images, CLIP embeddings + FAISS index, SQLite price DB, TCGplayer + PriceCharting mappings |
 | `pokescanner-data-training.zip` | 0.6 GB | no | hand-labelled stream frames for the two YOLO detectors |
+| `pokescanner-data-test.zip` | 0.03 GB | no | new-stream test set (`data/test_unseen/`): 275 labelled frames from edgerips, 46 hard frames, `presence.json` marked by eye. Install with `--test` |
 
 Small, hand-made data lives in git: slab label crops (`data/slab_labels/`), slab embeddings, grading-company logos, card backs, the frozen validation splits (`configs/splits/`).
 
@@ -382,13 +382,13 @@ Developer-level TODOs are tracked in [docs/PROGRESS.md](docs/PROGRESS.md#known-i
 
 ## Reproducing the results
 
-Every number in the report comes from a script. Install the data first (`.\setup.ps1`; add `-Training` for the detector frames).
+Every number in the report comes from a script. Install the data first (`.\setup.ps1`; add `-Training` for the detector frames, `py scripts/setup/install_data.py --test` for the test set).
 
 | Result | Command | Data | Output |
 |---|---|---|---|
 | Unit tests (no GPU, no data) | `pytest` | none | pass/fail; also runs in CI on every push |
 | Detector metrics from training (precision, recall, mAP50) | `py scripts/training/retrain_yolo.py` / `retrain_slab_yolo.py` | training bundle | `runs/obb/*/results.csv`; held-out frames listed in `configs/splits/` |
-| Detection and slab metrics on the frozen splits and new streams | added by [#9](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/9) and [#10](https://github.com/jfrancoboeta/team-rocket-pokescanner/issues/10) | training bundle (+ test bundle from #1) | `results/` |
+| Detection and slab metrics on the frozen splits and new streams | `py scripts/eval/evaluate_detection.py --name val ...` and `--name test ...` (full commands in `--help`), `py scripts/eval/evaluate_slabs.py` | training + test bundles | `results/detection_{val,test}.*`, `results/slab_accuracy.*` |
 | Recognition robustness (blur, JPEG, rotation, perspective, low resolution, glare, brightness; EN/JP, Pokémon/Trainer) | `py scripts/eval/robustness.py` | core bundle | `results/robustness.md`, `.csv`, `_examples.jpg` |
 | Recognition-step latency, before vs after the fast path | `py scripts/eval/replay_latency.py` | core + training bundles | `results/replay_latency.json` |
 | End-to-end latency on a live stream | `py main.py --log-latency`, then `py scripts/eval/latency_report.py output/latency_*.csv --out results/latency.md` (our run: `results/latency_live_20261218.csv`) | core bundle + a live stream | `results/latency.md` |
@@ -428,7 +428,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for branch/PR conventions and code style.
 |---|---|
 | `Some data is missing.` on start | Run `.\setup.ps1` (or `py scripts/setup/install_data.py`), then `check_setup.py` |
 | Data download fails / is very slow | Re-run `.\setup.ps1`: downloads resume where they stopped |
-| `No access to this private Hugging Face dataset` | Accept the organization invite, then re-run setup and paste a Read token (or `hf auth login`) |
+| `No access to this private Hugging Face dataset` | The dataset is public; check the network, or download the zips by hand from the dataset page |
 | `Server returned a web page, not a file` | The URL in `configs/data_sources.json` isn't a direct link (see [§8](docs/COMMANDS.md#8-data-bundle)) |
 | `CUDA not available` / very slow CLIP | A CPU torch got installed: `pip install -r requirements.txt --force-reinstall torch torchvision` |
 | `⚠ TRT engine failed … falling back to PyTorch` | Harmless. Engines are GPU-specific; re-export with `py scripts/training/export_trt.py` |
