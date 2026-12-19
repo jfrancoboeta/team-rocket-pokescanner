@@ -273,18 +273,13 @@ py scripts/setup/make_data_bundle.py --core-only
 2. Paste each **direct-download** URL into `configs/data_sources.json → bundles.<name>.url`.
 3. Commit `configs/data_sources.json` (URL + size + sha256 together). The new checksum is what tells collaborators' setup that an update exists.
 
-### Private dataset (current setup)
+### Dataset access (current setup)
 
-The bundles live in a **private** Hugging Face dataset owned by an **organization**, because private repos under a personal account can't be shared with specific people.
+The bundles live in a **public** Hugging Face dataset owned by the [team-rocket-pokescanner](https://huggingface.co/team-rocket-pokescanner) organization: [`team-rocket-pokescanner/pokescanner-data`](https://huggingface.co/datasets/team-rocket-pokescanner/pokescanner-data). Anyone can download it, so `.\setup.ps1` needs no account or token. Uploading a new bundle needs write access to the organization (see *Uploading to Hugging Face* below).
 
-- **Maintainer:** invite collaborators from the organization page → *Settings → Members* (role: read).
-- **Collaborator:** accept the invite, then run `.\setup.ps1`. When the download is refused, setup asks for a token once:
-  1. Create a **Read** token at https://huggingface.co/settings/tokens
-  2. Paste it at the hidden prompt. It's saved like `hf auth login`, so later runs don't ask again.
+Private hosting still works, which is how the dataset was shared before it was made public: the installer sends a saved Hugging Face token if there is one (`hf auth login` inside the venv, or the `HF_TOKEN` environment variable), and if a download is refused (401/403) it asks once for a **Read** token from https://huggingface.co/settings/tokens and saves it like `hf auth login`.
 
-  Alternatively, log in beforehand with `hf auth login` (inside the venv), or set the `HF_TOKEN` environment variable (CI).
-
-`--yes` (non-interactive) never prompts; it uses the saved login or `HF_TOKEN`, or fails with instructions.
+`--yes` (non-interactive) never prompts; on a refused download it uses the saved login or `HF_TOKEN`, or fails with instructions.
 
 ### Where to host
 
