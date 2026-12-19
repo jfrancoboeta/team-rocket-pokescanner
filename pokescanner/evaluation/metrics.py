@@ -76,7 +76,7 @@ def wilson(k, n, z=1.96):
     return max(0.0, centre - half), min(1.0, centre + half)
 
 
-def _rate(k, n):
+def rate(k, n):
     return {"k": k, "n": n, "rate": k / n if n else None, "ci95": wilson(k, n)}
 
 
@@ -102,8 +102,8 @@ def evaluate(frames, iou_thr=0.5):
             neg += 1
             false_alarms += len(preds) > 0
     return {
-        "precision": _rate(tp, n_pred),
-        "recall": _rate(tp, n_gt),
-        "miss_rate": _rate(misses, pos),
-        "false_alarm_rate": _rate(false_alarms, neg),
+        "precision": rate(tp, n_pred),
+        "recall": rate(tp, n_gt),
+        "miss_rate": rate(misses, pos),
+        "false_alarm_rate": rate(false_alarms, neg),
     }
