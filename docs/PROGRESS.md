@@ -163,3 +163,7 @@ Turned the working folder into a collaborative GitHub repository (`repository/`)
 - Still open on #1: `truth.csv` (card identity per frame) and slab test frames.
 - **Live latency** (#26): 22 minutes on a Whatnot stream with `--overlay-chrome --log-latency` (TensorRT card engine). Capture → overlay painted: median 152.4 ms, p95 210.3 ms over 64 overlay updates, so the 100 ms budget is met offline (57.8 ms recognition steps) but not live. Detect 47.9 ms and crop encode 44.6 ms, about 2× the offline replay, because the GPU also decodes and renders the stream in Chrome. Raw log in `results/latency_live_20261218.csv`.
 - Closed #1 (without `truth.csv` and slab test frames), #2 and #3 (target not met live, documented).
+
+### 2026-12-18: Final docs pass (Faisal)
+- **Dataset public:** the Hugging Face dataset is now public, so the instructor can download the bundles without an account (README in #31; `docs/COMMANDS.md` §8 in #30). The installer's token prompt only appears if a download is refused.
+- **README (#30):** Objectives rows for detection and slabs give the #9 / #10 results; dataset contents, folder layout and how the test set was built; every module, script and test added in Phase 3 listed; full reproduction commands for #9 and #10; known issues for detector v1's false triggers on new streams and for recognition on new streams not being measured.
