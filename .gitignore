@@ -60,3 +60,6 @@ logs/
 # Auto-captured frames and per-machine capture tiles (scripts/training/auto_capture.py)
 data/auto_frames/
 configs/capture_regions.json
+
+# Local assistant notes (not part of the project)
+CLAUDE.md

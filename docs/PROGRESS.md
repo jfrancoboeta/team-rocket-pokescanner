@@ -82,7 +82,6 @@ The first retrain on the new frames (2026-12-18, `patience=25`) stopped after 26
 3. **Graded variants (PriceCharting)** replaced TCGPlayer raw variants in the slab table (`slab_lookup.get_variants()`), slot 0 only. Field renamed `card_variants` → `graded_variants`.
 4. **Unknown-slab fix**: `_push_unknown_state()` no longer overwrites grade + prices already pushed by early OCR (`seq >= 1`).
 5. **`stream_info` patch** in `overlay.html` updates shipping/seller in place.
-6. Created `CLAUDE.md`.
 
 ### 2026-04-19 (continued)
 1. Unanimous top-1 auto-accept (later reverted, see *Abandoned #6*).
@@ -143,7 +142,7 @@ Turned the working folder into a collaborative GitHub repository (`repository/`)
   | `IMG_2958` | Aegislash (ME03) 0.808 | Aegislash (ME03) 0.835 |
   | `IMG_2960` | Rosa's Encouragement, 30th Celebration Reverse Holo (Deck Exclusives) 0.715 | Rosa's Encouragement, Cosmos Holo (Prize Pack) 0.872. The ME03 printing is #4 (0.832): the variants share the artwork |
 
-- The old ≈0.871 in `CLAUDE.md` was most likely measured with a TensorRT engine. Running the `.pt` at the engine's 640 px makes YOLO detect `IMG_2959` (confidence 0.308, just above 0.30) and gives 0.888 with the old demo, 0.870 with the new one (YOLO's crop, no fallback). `CLAUDE.md` and `CONTRIBUTING.md` now give both numbers.
+- The old ≈0.871 expected demo score was most likely measured with a TensorRT engine. Running the `.pt` at the engine's 640 px makes YOLO detect `IMG_2959` (confidence 0.308, just above 0.30) and gives 0.888 with the old demo, 0.870 with the new one (YOLO's crop, no fallback). `CONTRIBUTING.md` now gives both numbers.
 
 ### 2026-12-18: Unseen-stream test set and detector v2 (Juan)
 - **Capture:** `auto_capture.py` on 4 streams for 15 min at 1 frame/s, deduplicated: 1,083 frames. Kryptology, sopheeon and legacy → training; edgerips held out as the test set.
