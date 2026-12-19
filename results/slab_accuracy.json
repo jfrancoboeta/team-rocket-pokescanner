@@ -1,0 +1,886 @@
+{
+  "groups": {
+    "val": {
+      "n": 39,
+      "unsupported_grader": 6,
+      "label_found": {
+        "k": 39,
+        "n": 39,
+        "rate": 1.0,
+        "ci95": [
+          0.9103301463997611,
+          1.0
+        ]
+      },
+      "company": {
+        "k": 32,
+        "n": 33,
+        "rate": 0.9696969696969697,
+        "ci95": [
+          0.8468093832683193,
+          0.9946307279103482
+        ]
+      },
+      "label_type": {
+        "k": 32,
+        "n": 32,
+        "rate": 1.0,
+        "ci95": [
+          0.8928172849426366,
+          1.0
+        ]
+      },
+      "grade": {
+        "k": 32,
+        "n": 38,
+        "rate": 0.8421052631578947,
+        "ci95": [
+          0.6958287736272311,
+          0.9255623777627731
+        ]
+      },
+      "no_grade": {
+        "k": 6,
+        "n": 39,
+        "rate": 0.15384615384615385,
+        "ci95": [
+          0.07247373845051469,
+          0.2972976986573431
+        ]
+      },
+      "ocr_ms_median": 2249.219290999463
+    },
+    "training": {
+      "n": 0,
+      "unsupported_grader": 0,
+      "label_found": {
+        "k": 0,
+        "n": 0,
+        "rate": null,
+        "ci95": [
+          null,
+          null
+        ]
+      },
+      "company": {
+        "k": 0,
+        "n": 0,
+        "rate": null,
+        "ci95": [
+          null,
+          null
+        ]
+      },
+      "label_type": {
+        "k": 0,
+        "n": 0,
+        "rate": null,
+        "ci95": [
+          null,
+          null
+        ]
+      },
+      "grade": {
+        "k": 0,
+        "n": 0,
+        "rate": null,
+        "ci95": [
+          null,
+          null
+        ]
+      },
+      "no_grade": {
+        "k": 0,
+        "n": 0,
+        "rate": null,
+        "ci95": [
+          null,
+          null
+        ]
+      },
+      "ocr_ms_median": null
+    }
+  },
+  "frames": [
+    {
+      "frame": "slab_20260416_125959_266280.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_125959_266280.png",
+        "company": "BGS",
+        "label_type": "standard",
+        "grade": "9.5"
+      },
+      "pred": {
+        "found": true,
+        "company": "BGS",
+        "label_type": "standard",
+        "grade": "9.5",
+        "ocr_ms": 4488.470749987755,
+        "top1": "BGS/standard",
+        "top1_score": 0.9073740839958191,
+        "vote_conf": 0.9073740839958191
+      }
+    },
+    {
+      "frame": "slab_20260416_130023_125964.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_130023_125964.png",
+        "company": "BGS",
+        "label_type": "standard",
+        "grade": "9.5"
+      },
+      "pred": {
+        "found": true,
+        "company": "BGS",
+        "label_type": "standard",
+        "grade": "9.5",
+        "ocr_ms": 2492.439916008152,
+        "top1": "BGS/standard",
+        "top1_score": 0.8635278940200806,
+        "vote_conf": 0.8635278940200806
+      }
+    },
+    {
+      "frame": "slab_20260416_130054_841482.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_130054_841482.png",
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "9"
+      },
+      "pred": {
+        "found": true,
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "9",
+        "ocr_ms": 1764.8777500144206,
+        "top1": "PSA/modern",
+        "top1_score": 0.9508616924285889,
+        "vote_conf": 0.9508616924285889
+      }
+    },
+    {
+      "frame": "slab_20260416_130101_280334.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_130101_280334.png",
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "9"
+      },
+      "pred": {
+        "found": true,
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": null,
+        "ocr_ms": 3832.30487498804,
+        "top1": "PSA/modern",
+        "top1_score": 0.9169354438781738,
+        "vote_conf": 0.9169354438781738
+      }
+    },
+    {
+      "frame": "slab_20260416_130313_023782.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_130313_023782.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": null,
+        "ocr_ms": 2278.088499995647,
+        "top1": "CGC/modern",
+        "top1_score": 0.9014276266098022,
+        "vote_conf": 0.9014276266098022
+      }
+    },
+    {
+      "frame": "slab_20260416_130314_777510.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_130314_777510.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 2538.876459002495,
+        "top1": "CGC/modern",
+        "top1_score": 0.9245579242706299,
+        "vote_conf": 0.9245579242706299
+      }
+    },
+    {
+      "frame": "slab_20260416_130322_218509.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_130322_218509.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 4434.715541981859,
+        "top1": "CGC/modern",
+        "top1_score": 0.9169356822967529,
+        "vote_conf": 0.9169356822967529
+      }
+    },
+    {
+      "frame": "slab_20260416_130408_203394.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_130408_203394.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 3310.6845000002068,
+        "top1": "CGC/modern",
+        "top1_score": 0.9326430559158325,
+        "vote_conf": 0.9326430559158325
+      }
+    },
+    {
+      "frame": "slab_20260416_130411_715549.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_130411_715549.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 3630.8323339908384,
+        "top1": "CGC/modern",
+        "top1_score": 0.8822526931762695,
+        "vote_conf": 0.8822526931762695
+      }
+    },
+    {
+      "frame": "slab_20260416_131116_640249.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_131116_640249.png",
+        "company": "CGC",
+        "label_type": "pristine_10",
+        "grade": "10P"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "pristine_10",
+        "grade": "10P",
+        "ocr_ms": null,
+        "top1": "CGC/pristine_10",
+        "top1_score": 0.9544240236282349,
+        "vote_conf": 0.9544240236282349
+      }
+    },
+    {
+      "frame": "slab_20260416_131129_094595.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_131129_094595.png",
+        "company": "CGC",
+        "label_type": "pristine_10",
+        "grade": "10P"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "pristine_10",
+        "grade": "10P",
+        "ocr_ms": null,
+        "top1": "CGC/pristine_10",
+        "top1_score": 0.9240093231201172,
+        "vote_conf": 0.9240093231201172
+      }
+    },
+    {
+      "frame": "slab_20260416_131148_611830.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_131148_611830.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 2114.249790989561,
+        "top1": "CGC/modern",
+        "top1_score": 0.9125231504440308,
+        "vote_conf": 0.9125231504440308
+      }
+    },
+    {
+      "frame": "slab_20260416_131315_427847.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_131315_427847.png",
+        "company": "CGC",
+        "label_type": "pristine_10",
+        "grade": "10P"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "pristine_10",
+        "grade": "10P",
+        "ocr_ms": null,
+        "top1": "CGC/pristine_10",
+        "top1_score": 0.9534146189689636,
+        "vote_conf": 0.9534146189689636
+      }
+    },
+    {
+      "frame": "slab_20260416_131351_803076.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_131351_803076.png",
+        "company": "CGC",
+        "label_type": "blue_vintage",
+        "grade": "8.5"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "blue_vintage",
+        "grade": "8.5",
+        "ocr_ms": 1794.072042015614,
+        "top1": "CGC/blue_vintage",
+        "top1_score": 0.917777419090271,
+        "vote_conf": 0.917777419090271
+      }
+    },
+    {
+      "frame": "slab_20260416_131549_466127.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_131549_466127.png",
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "9"
+      },
+      "pred": {
+        "found": true,
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "9",
+        "ocr_ms": 1422.5485000060871,
+        "top1": "PSA/modern",
+        "top1_score": 0.9555144906044006,
+        "vote_conf": 0.9555144906044006
+      }
+    },
+    {
+      "frame": "slab_20260416_132844_796946.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_132844_796946.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 4030.0852920045145,
+        "top1": "CGC/modern",
+        "top1_score": 0.9087424874305725,
+        "vote_conf": 0.9087424874305725
+      }
+    },
+    {
+      "frame": "slab_20260416_133029_839115.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_133029_839115.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 2795.977292000316,
+        "top1": "CGC/modern",
+        "top1_score": 0.9561371803283691,
+        "vote_conf": 0.9561371803283691
+      }
+    },
+    {
+      "frame": "slab_20260416_133616_196246.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_133616_196246.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 2008.1173329963349,
+        "top1": "CGC/modern",
+        "top1_score": 0.8677120208740234,
+        "vote_conf": 0.8677120208740234
+      }
+    },
+    {
+      "frame": "slab_20260416_133852_276428.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_133852_276428.png",
+        "company": "PSA",
+        "label_type": "unreadable",
+        "grade": "unreadable"
+      },
+      "pred": {
+        "found": true,
+        "company": "TAG",
+        "label_type": "standard",
+        "grade": null,
+        "ocr_ms": 3415.1189159892965,
+        "top1": "TAG/standard",
+        "top1_score": 0.6383066177368164,
+        "vote_conf": 0.6383066177368164
+      }
+    },
+    {
+      "frame": "slab_20260416_134350_733408.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_134350_733408.png",
+        "company": "AGS",
+        "label_type": "n/a",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": null,
+        "label_type": null,
+        "grade": "10P",
+        "ocr_ms": null,
+        "top1": "CGC/pristine_10",
+        "top1_score": 0.5616562366485596,
+        "vote_conf": 0.5211585760116577
+      }
+    },
+    {
+      "frame": "slab_20260416_134407_409396.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_134407_409396.png",
+        "company": "AGS",
+        "label_type": "n/a",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 1465.1497079757974,
+        "top1": "PSA/modern",
+        "top1_score": 0.634896457195282,
+        "vote_conf": 0.634896457195282
+      }
+    },
+    {
+      "frame": "slab_20260416_150945_213830.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_150945_213830.png",
+        "company": "BGS",
+        "label_type": "standard",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "BGS",
+        "label_type": "standard",
+        "grade": "10",
+        "ocr_ms": 3523.844708019169,
+        "top1": "BGS/standard",
+        "top1_score": 0.9564770460128784,
+        "vote_conf": 0.9564770460128784
+      }
+    },
+    {
+      "frame": "slab_20260416_151825_700157.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_151825_700157.png",
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "8"
+      },
+      "pred": {
+        "found": true,
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "8",
+        "ocr_ms": 1146.0769580153283,
+        "top1": "PSA/modern",
+        "top1_score": 0.9287519454956055,
+        "vote_conf": 0.9287519454956055
+      }
+    },
+    {
+      "frame": "slab_20260416_152111_231346.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_152111_231346.png",
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 1943.655833019875,
+        "top1": "PSA/modern",
+        "top1_score": 0.9459166526794434,
+        "vote_conf": 0.9459166526794434
+      }
+    },
+    {
+      "frame": "slab_20260416_152213_589094.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_152213_589094.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 8946.534834016347,
+        "top1": "CGC/modern",
+        "top1_score": 0.9465516805648804,
+        "vote_conf": 0.9465516805648804
+      }
+    },
+    {
+      "frame": "slab_20260416_152356_336439.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_152356_336439.png",
+        "company": "TOC",
+        "label_type": "n/a",
+        "grade": "8"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "blue_vintage",
+        "grade": "8",
+        "ocr_ms": 1689.5010420121253,
+        "top1": "CGC/blue_vintage",
+        "top1_score": 0.6240864396095276,
+        "vote_conf": 0.6240864396095276
+      }
+    },
+    {
+      "frame": "slab_20260416_153429_151872.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_153429_151872.png",
+        "company": "ACE",
+        "label_type": "n/a",
+        "grade": "9"
+      },
+      "pred": {
+        "found": true,
+        "company": null,
+        "label_type": null,
+        "grade": null,
+        "ocr_ms": null,
+        "top1": "TAG/standard",
+        "top1_score": 0.39274653792381287,
+        "vote_conf": null
+      }
+    },
+    {
+      "frame": "slab_20260416_153801_040872.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_153801_040872.png",
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 1868.248125014361,
+        "top1": "PSA/modern",
+        "top1_score": 0.9358227252960205,
+        "vote_conf": 0.9358227252960205
+      }
+    },
+    {
+      "frame": "slab_20260416_160538_366800.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_160538_366800.png",
+        "company": "BGS",
+        "label_type": "standard",
+        "grade": "9"
+      },
+      "pred": {
+        "found": true,
+        "company": "BGS",
+        "label_type": "standard",
+        "grade": "9",
+        "ocr_ms": 2249.219290999463,
+        "top1": "BGS/standard",
+        "top1_score": 0.9425678253173828,
+        "vote_conf": 0.9425678253173828
+      }
+    },
+    {
+      "frame": "slab_20260416_163725_299770.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_163725_299770.png",
+        "company": "AGS",
+        "label_type": "n/a",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": null,
+        "label_type": null,
+        "grade": "10",
+        "ocr_ms": 1146.645750006428,
+        "top1": "PSA/modern",
+        "top1_score": 0.582076907157898,
+        "vote_conf": 0.582076907157898
+      }
+    },
+    {
+      "frame": "slab_20260416_163842_997055.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_163842_997055.png",
+        "company": "AGS",
+        "label_type": "n/a",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": null,
+        "label_type": null,
+        "grade": null,
+        "ocr_ms": 1122.7791249984875,
+        "top1": "TAG/standard",
+        "top1_score": 0.5708308815956116,
+        "vote_conf": 0.5708308815956116
+      }
+    },
+    {
+      "frame": "slab_20260416_171154_303626.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_171154_303626.png",
+        "company": "CGC",
+        "label_type": "pristine_10",
+        "grade": "10P"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "pristine_10",
+        "grade": "10P",
+        "ocr_ms": null,
+        "top1": "CGC/pristine_10",
+        "top1_score": 0.952365517616272,
+        "vote_conf": 0.952365517616272
+      }
+    },
+    {
+      "frame": "slab_20260416_171214_531870.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_171214_531870.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "9"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "9",
+        "ocr_ms": 2185.681208007736,
+        "top1": "CGC/modern",
+        "top1_score": 0.9635893106460571,
+        "vote_conf": 0.9635893106460571
+      }
+    },
+    {
+      "frame": "slab_20260416_171504_060081.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_171504_060081.png",
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "9"
+      },
+      "pred": {
+        "found": true,
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "9",
+        "ocr_ms": 1403.687624988379,
+        "top1": "PSA/modern",
+        "top1_score": 0.9327945113182068,
+        "vote_conf": 0.9327945113182068
+      }
+    },
+    {
+      "frame": "slab_20260416_171730_740886.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_171730_740886.png",
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 1819.6479580074083,
+        "top1": "PSA/modern",
+        "top1_score": 0.9179829359054565,
+        "vote_conf": 0.9179829359054565
+      }
+    },
+    {
+      "frame": "slab_20260416_181242_855471.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_181242_855471.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 2673.1527500087395,
+        "top1": "CGC/modern",
+        "top1_score": 0.9168004393577576,
+        "vote_conf": 0.9168004393577576
+      }
+    },
+    {
+      "frame": "slab_20260416_183152_664885.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_183152_664885.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": null,
+        "ocr_ms": 3700.478957995074,
+        "top1": "CGC/modern",
+        "top1_score": 0.8902328014373779,
+        "vote_conf": 0.8902328014373779
+      }
+    },
+    {
+      "frame": "slab_20260416_183414_359596.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_183414_359596.png",
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "6"
+      },
+      "pred": {
+        "found": true,
+        "company": "PSA",
+        "label_type": "modern",
+        "grade": "6",
+        "ocr_ms": 3727.884791995166,
+        "top1": "PSA/modern",
+        "top1_score": 0.9364282488822937,
+        "vote_conf": 0.9364282488822937
+      }
+    },
+    {
+      "frame": "slab_20260416_184413_524876.png",
+      "val": true,
+      "truth": {
+        "frame": "slab_20260416_184413_524876.png",
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10"
+      },
+      "pred": {
+        "found": true,
+        "company": "CGC",
+        "label_type": "modern",
+        "grade": "10",
+        "ocr_ms": 1182.961125014117,
+        "top1": "CGC/modern",
+        "top1_score": 0.6745332479476929,
+        "vote_conf": 0.6745332479476929
+      }
+    }
+  ]
+}

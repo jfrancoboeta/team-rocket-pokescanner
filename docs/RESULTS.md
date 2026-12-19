@@ -2,7 +2,7 @@
 
 This file collects the results of every Phase 3 evaluation, compares them with the Phase 2 numbers, and checks them against the original objectives. It feeds the results section of the final report.
 
-Each table names the file its numbers come from. Numbers that are not produced yet are marked `TBD (#issue)`. Timings were measured on an RTX 5090 Laptop (Windows 11, CUDA 12.8) and will differ on other GPUs. Accuracy numbers should not.
+Each table names the file its numbers come from. Timings were measured on an RTX 5090 Laptop (Windows 11, CUDA 12.8) unless a table says otherwise, and will differ on other GPUs. Accuracy numbers should not.
 
 Phase 2 numbers come from the Phase 2 report (`Team_Rocket_PokeScanner_Phase2_Report.pdf`, section 5), not from a file in this repository.
 
@@ -13,7 +13,7 @@ Phase 2 numbers come from the Phase 2 report (`Team_Rocket_PokeScanner_Phase2_Re
 | Identify the auctioned card | Correct top-1 printing | Top-1 correct on 3 of 3 photos of new-set cards | 98.2% top-1 on 500 undistorted catalog images, 46.0% to 93.0% under single synthetic distortions. Top-1 on real stream frames is not measured yet (no card identities for the test set). | Partly met |
 | Fast enough for a 3-second auction | ≤ 100 ms from capture to overlay | About 0.18 s per frame, offline, reported as met | Offline recognition steps: median 57.8 ms. Live end-to-end: median 152.4 ms, p95 210.3 ms. | Not met live |
 | Show price and max bid | Market price, max bid = (price − shipping) × 0.82, "no bid" below shipping | Met | Implemented in `pokescanner/pricing/bidding.py` with unit tests in `tests/test_bidding.py` (PR #16) | Met |
-| Handle graded slabs | Company, label type, grade, graded price | Partly met: grade read on 98 of 116 slab frames (84%) | Grade parser fixes for misreads (PR #15, `tests/test_slab_grades.py`). Whether the grade is right: TBD (#10) | Partly met, accuracy unmeasured |
+| Handle graded slabs | Company, label type, grade, graded price | Partly met: grade read on 98 of 116 slab frames (84%) | On 39 unseen val frames read by eye: company right on 32 of 33 supported slabs, grade right on 32 of 38 (84.2%), no grade on 6. | Partly met |
 | Work on unseen streams | Metrics on frames from streams never used in training | Not measured | 321-frame test set from a held-out stream. Through the scanner, v1 found a card in 99.0% of 298 frames with one and fired on 10 of 16 frames without one. v2 found 94.6% and fired on 1. | Measured for detection only |
 
 Sources: Phase 2 report (sections 5 and 6), `README.md` (Objectives), `results/robustness.md`, `results/replay_latency.json`, `results/latency.md`, `docs/PROGRESS.md` (2026-12-18).
@@ -31,7 +31,7 @@ Phase 2 tested on validation frames from the same streams as training, on catalo
 | False triggers on frames with no auction card | Not measured on new streams (val precision 0.998) | v1 fired on 10 of 16 frames | `results/detection_test.md` |
 | Recognition top-1 | 3 of 3 photos, margin over #2 as low as 0.007 | 98.2% undistorted, 46.0% for a card 50 px wide, 62.6% under σ=6 blur, 56.6% at −25° rotation | `results/robustness.md` |
 | Latency | About 0.18 s per frame, offline (sum of stage medians) | 152.4 ms median end-to-end, live | `results/latency.md` |
-| Slab grade | Grade read on 98 of 116 frames (84%), on the slab detector's own training frames | Correctness: TBD (#10) | |
+| Slab grade | Grade read on 98 of 116 frames (84%), on the slab detector's own training frames | Grade correct on 32 of 38 unseen val frames (84.2%) | `results/slab_accuracy.md` |
 
 What this shows:
 
@@ -119,16 +119,32 @@ v2 trades detections on blurred or moving frames for far fewer false triggers. T
 
 ## Slab accuracy (#10)
 
-The #10 results may not land before the deadline. Phase 2 only measured whether OCR returned a grade, not whether the grade was right.
+Phase 2 only measured whether OCR returned a grade, not whether the grade was right. For #10 the 39 slab frames with a label in the frozen val split (`configs/splits/slab_detector_val.txt`, unseen in training) were read by eye into `configs/splits/slab_truth.csv` (company, label type, grade). Each frame then goes through the scanner's slab decision on its own: slab YOLO at conf 0.52, a landscape-strip check on the box, CLIP and slab FAISS top-3, the scanner's score vote with its colour check, a company only if the winner scores at least 0.585 (otherwise "?"), then SlabOCR and the grade parser. The live scanner averages that vote over 3 frames and skips blurred or moving labels; a single still frame cannot do that, so the live path may do better on blurred labels.
 
-| Metric | Result (95% CI) | Frames |
-|---|---|---|
-| Company correct | TBD (#10) | TBD (#10) |
-| Label type correct | TBD (#10) | TBD (#10) |
-| Grade correct | TBD (#10) | TBD (#10) |
-| Grade read (any output) | TBD (#10) | TBD (#10) |
+| Metric | Result (95% CI) |
+|---|---|
+| Label found | 100.0% (39/39) [91.0%, 100.0%] |
+| Company correct | 97.0% (32/33) [84.7%, 99.5%] |
+| Label type correct | 100.0% (32/32) [89.3%, 100.0%] |
+| Grade correct | 84.2% (32/38) [69.6%, 92.6%] |
+| No grade returned | 15.4% (6/39) [7.2%, 29.7%] |
+| OCR time, median (Mac CPU, 33 frames that ran OCR) | 2249 ms |
 
-Source: TBD (#10).
+Source: `results/slab_accuracy.md` and `.json` (per-frame truth, prediction, FAISS top-1 and score).
+
+How the frames are counted:
+
+- 6 of the 39 slabs are from graders the scanner has no reference labels for (4 AGS, 1 TOC, 1 ACE). They are left out of company and label-type accuracy, since the scanner cannot name them, but their grade is scored. On 2 of them the scanner names a wrong company with confidence (AGS as PSA, TOC as CGC), on 3 it shows "?", and 1 gets no match.
+- 1 frame has an unreadable label type and grade; each is left out of that field only.
+- Two independent readings were made from 3× crops of each label, without seeing each other's or the model's output. They agreed on 114 of 117 fields and never gave different values; the 3 differences were one reading marking a field unreadable. Those were settled by looking at the frame again (one AGS slab matched to the same slab 17 s later) or left `unreadable`.
+
+Where it fails:
+
+- Company: the one miss is a heavily blurred PSA label, read as TAG (score 0.64).
+- Grade: 4 misses are frames where OCR ran and found no grade (blurred or small text). 1 is the ACE slab, which got no match, so OCR never ran. The last is an AGS slab shown as "?" whose top FAISS match was CGC Pristine, so the scanner's rule set the grade to 10P without reading it.
+- When the pipeline returns a grade, it is right on 32 of 33 frames.
+
+OCR time here is on a laptop CPU, not the GPU the scanner runs on, so it is not comparable with the Phase 2 figure below.
 
 Phase 2 slab numbers, for comparison:
 
@@ -271,7 +287,7 @@ Source: Phase 2 report, test 5 (a real stream frame at live size, median of 20 r
 - Small, blurred and rotated cards drop top-1 to 46.0%, 62.6% and 56.6%. Trainer and Japanese cards are hit harder than Pokémon and English cards.
 - Wrong matches score about as high as right ones, so a similarity threshold cannot flag them.
 - Card identity on real stream frames is not measured: the test set has no `truth.csv` yet.
-- Slab grade correctness is not measured. Phase 2's 84% counts any OCR output, on training frames.
+- Slab grades come back empty on 6 of 39 unseen frames, mostly blurred labels. Slabs from graders outside PSA, CGC, BGS, SGC and TAG are sometimes named as one of those five (2 of 6). The slab ground truth covers only the 39 val frames.
 - The card-number OCR check read no number on any of the 41 val frames at stream resolution, so it is off by default (`README.md`, Known issues).
 - The test set comes from one stream (edgerips), with 16 no-card frames, so the false-alarm rates have wide intervals.
 - The test-set boxes are v1 drafts, so box metrics on them favour v1.
@@ -308,7 +324,7 @@ pytest                                             # unit tests, no GPU or data
 | Detector training metrics | `py scripts/training/retrain_yolo.py`, `py scripts/training/retrain_slab_yolo.py` | `runs/obb/*/results.csv` |
 | Detection on val split (#9) | `py scripts/eval/evaluate_detection.py --name val --frames data/train_frames --labels data/train_labels --split configs/splits/card_detector_val.txt` | `results/detection_val.md`, `.json` |
 | Detection on test set (#9) | `py scripts/eval/evaluate_detection.py --name test --frames data/test_unseen/frames --labels data/test_unseen/labels --presence data/test_unseen/presence.json --hard-frames data/test_unseen/hard_frames` | `results/detection_test.md`, `.json` |
-| Slab accuracy (#10) | TBD (#10) | TBD (#10) |
+| Slab accuracy (#10) | `py scripts/eval/evaluate_slabs.py` | `results/slab_accuracy.md`, `.json` |
 | Demo check | `py main.py --demo`, then `samples/IMG_2959.jpeg` | Vivillon (ME03: Perfect Order) as #1 |
 
 Commands from `README.md` (Reproducing the results), `docs/COMMANDS.md` (section 10) and `results/latency.md`. The detector v2 raw-predict table and the Phase 2 numbers have no committed script output.
